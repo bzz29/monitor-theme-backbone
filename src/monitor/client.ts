@@ -14,7 +14,6 @@ import manifest from '../../theme.json'
 const realFetch: typeof fetch = window.fetch.bind(window)
 const THEME_SHORT = manifest.short
 const LIVE_PING_SPEC = { hours: 1, bucketSec: 300 }
-const PING_CONCURRENCY = 4
 
 class HttpError extends Error {
   status: number
@@ -88,12 +87,74 @@ async function refreshNodes(): Promise<MonitorNode[]> {
   return nodes!
 }
 
+// ===== History requests =====
+// The hub builds at most four history windows at once for all callers together
+// (HISTORY_GATE in api.rs) and refuses the rest with 503 instead of queueing
+// them. So this page keeps a single history request in flight; a chart the
+// visitor opened goes ahead of the background latency refresh, and a refusal is
+// retried after a pause rather than shown as a failed chart.
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+const aborted = () => new DOMException('Aborted', 'AbortError')
+
+type HistoryJob = {
+  path: string
+  urgent: boolean
+  signal?: AbortSignal
+  resolve: (history: MonitorHistory) => void
+  reject: (cause: unknown) => void
+}
+const historyJobs: HistoryJob[] = []
+let historyBusy = false
+
+function fetchHistory(path: string, urgent: boolean, signal?: AbortSignal): Promise<MonitorHistory> {
+  return new Promise((resolve, reject) => {
+    const job = { path, urgent, signal, resolve, reject }
+    if (urgent) {
+      // After any other chart already waiting, ahead of every background request.
+      const at = historyJobs.findIndex((queued) => !queued.urgent)
+      historyJobs.splice(at < 0 ? historyJobs.length : at, 0, job)
+    } else {
+      historyJobs.push(job)
+    }
+    void pumpHistory()
+  })
+}
+
+async function pumpHistory() {
+  if (historyBusy) return
+  const job = historyJobs.shift()
+  if (!job) return
+  historyBusy = true
+  try {
+    for (let attempt = 0; ; attempt++) {
+      if (job.signal?.aborted) throw aborted()
+      try {
+        job.resolve(await getJson<MonitorHistory>(job.path, job.signal))
+        break
+      } catch (cause) {
+        const refused = cause instanceof HttpError && cause.status === 503
+        if (!refused || attempt >= (job.urgent ? 4 : 2)) throw cause
+        await sleep(800 * 2 ** attempt + Math.random() * 600)
+      }
+    }
+  } catch (cause) {
+    job.reject(cause)
+  } finally {
+    historyBusy = false
+    void pumpHistory()
+  }
+}
+
 // ===== Latency for the radar and cards =====
 // /api/nodes carries no latency, so each node's last hour of ping records is
-// fetched on a slower timer and merged into every payload.
+// fetched on a slower timer and merged into every payload. Requests go one at
+// a time, spread over the interval, and each tab starts its rounds at its own
+// offset, so many open pages do not reach the hub's history gate together.
 
 let pingTimer: number | undefined
 let pingRunning = false
+let firstPingRound = true
 
 function startPingLoop() {
   if (pingTimer !== undefined || pingRunning) return
@@ -103,29 +164,34 @@ function startPingLoop() {
 async function runPingRound() {
   pingRunning = true
   pingTimer = undefined
+  const interval = settings.ping_refresh_seconds * 1000
   try {
     if (!document.hidden && nodes?.length) {
       const isp = parseLines(settings.ping_isp)
       for (const node of nodes) if (!node.online) pingByNode.delete(node.id)
       const queue = orderNodes(nodes).filter((node) => node.online)
-      const worker = async () => {
-        for (let node = queue.shift(); node; node = queue.shift()) {
-          try {
-            const history = await getJson<MonitorHistory>(
-              `/api/nodes/${node.id}/metrics?hours=${LIVE_PING_SPEC.hours}&points=60&series=ping`,
-            )
-            pingByNode.set(node.id, buildPingSeries(history, LIVE_PING_SPEC, isp))
-          } catch {
-            // Keep the previous round's figures for this node.
-          }
+      // The first round fills the radar as fast as the queue allows; later ones
+      // use about half the interval, at most 3 s between two requests.
+      const gap = firstPingRound ? 0 : Math.min(3000, (interval * 0.5) / Math.max(1, queue.length))
+      for (const [i, node] of queue.entries()) {
+        if (i > 0 && gap > 0) await sleep(gap)
+        if (document.hidden) break
+        try {
+          const history = await fetchHistory(
+            `/api/nodes/${node.id}/metrics?hours=${LIVE_PING_SPEC.hours}&points=60&series=ping`,
+            false,
+          )
+          pingByNode.set(node.id, buildPingSeries(history, LIVE_PING_SPEC, isp))
+        } catch {
+          // Keep the previous round's figures for this node.
         }
       }
-      await Promise.all(Array.from({ length: PING_CONCURRENCY }, worker))
+      firstPingRound = false
       publish()
     }
   } finally {
     pingRunning = false
-    pingTimer = window.setTimeout(() => void runPingRound(), settings.ping_refresh_seconds * 1000)
+    pingTimer = window.setTimeout(() => void runPingRound(), interval * (0.85 + Math.random() * 0.3))
   }
 }
 
@@ -216,7 +282,7 @@ async function probeHandler(): Promise<Response> {
   }
 }
 
-async function seriesHandler(url: URL): Promise<Response> {
+async function seriesHandler(url: URL, signal?: AbortSignal): Promise<Response> {
   const index = Math.max(0, Number.parseInt(url.searchParams.get('server') || '0', 10) || 0)
   const range = url.searchParams.get('range') || '24h'
   const system = url.searchParams.get('metric') === 'system'
@@ -227,8 +293,10 @@ async function seriesHandler(url: URL): Promise<Response> {
     const list = nodes ?? (await refreshNodes())
     const node = orderNodes(list)[index]
     if (!node) return json({ success: false, generated_at: nowSec, bucket_sec: spec.bucketSec, all_series: [], series: {} })
-    const history = await getJson<MonitorHistory>(
+    const history = await fetchHistory(
       `/api/nodes/${node.id}/metrics?hours=${spec.hours}&points=${pointsFor(spec)}&series=${system ? 'metrics' : 'ping'}`,
+      true,
+      signal,
     )
     if (system) {
       return json({ success: true, generated_at: nowSec, bucket_sec: history.step || spec.bucketSec, series: buildSystemSeries(history, node) })
@@ -240,6 +308,8 @@ async function seriesHandler(url: URL): Promise<Response> {
       all_series: buildPingSeries(history, spec, parseLines(settings.ping_isp), nowSec),
     })
   } catch (cause) {
+    // A chart that moved on (another range, another node) rejects as fetch would.
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
     return failed(cause)
   }
 }
@@ -267,7 +337,7 @@ async function themeConfigHandler(): Promise<Response> {
   return json({ networkSpeedUnit: s.network_speed_unit, showConnectionChart: false })
 }
 
-const handlers: Record<string, (url: URL) => Promise<Response>> = {
+const handlers: Record<string, (url: URL, signal?: AbortSignal) => Promise<Response>> = {
   '/api/probe': probeHandler,
   '/api/series': seriesHandler,
   '/api/visitor': visitorHandler,
@@ -283,8 +353,8 @@ export function installMonitorShim() {
     const url = new URL(raw, location.href)
     const handler = url.origin === location.origin ? handlers[url.pathname] : undefined
     if (handler) {
-      if (init?.signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
-      return handler(url)
+      if (init?.signal?.aborted) return Promise.reject(aborted())
+      return handler(url, init?.signal ?? undefined)
     }
     return realFetch(input, init)
   }

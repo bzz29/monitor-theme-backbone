@@ -14,6 +14,12 @@
       "port": 9911
     },
     {
+      "name": "mock-hub-flaky",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/mock-hub.mjs", "--flaky"],
+      "port": 9911
+    },
+    {
       "name": "theme-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"],

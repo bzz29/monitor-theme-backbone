@@ -157,7 +157,7 @@ export type ServerContext = {
   ping?: ProbePingSeries[]
 }
 
-export function toProbeServer(node: MonitorNode, ctx: ServerContext): ProbeServer {
+export function toProbeServer(node: MonitorNode, ctx: ServerContext, now = Date.now()): ProbeServer {
   const m = node.metrics
   const cc = (node.country || '').trim().toUpperCase() || undefined
   const key = (node.name || '').trim().toLowerCase()
@@ -169,7 +169,12 @@ export function toProbeServer(node: MonitorNode, ctx: ServerContext): ProbeServe
   const dayUp = num(node.day_tx)
   const dayDown = num(node.day_rx)
   const cycle = renewalCycle(node.billing_cycle)
+  // "Offline since" on the hub's clock: last_seen_ago is counted there, while
+  // last_seen against this browser's clock is off by however far that clock is.
+  const ago = num(node.last_seen_ago)
   const lastSeen = num(node.last_seen)
+  const lastSeenMs = ago !== undefined ? now - ago * 1000 : lastSeen ? lastSeen * 1000 : undefined
+  const cpu = num(m?.cpu)
 
   const server: ProbeServer = {
     name: node.name || `节点 ${node.id}`,
@@ -177,7 +182,7 @@ export function toProbeServer(node: MonitorNode, ctx: ServerContext): ProbeServe
     region_country: cc,
     region_city: override?.city,
     online: !!node.online,
-    last_seen: !node.online && lastSeen ? new Date(lastSeen * 1000).toISOString() : undefined,
+    last_seen: !node.online && lastSeenMs !== undefined ? new Date(lastSeenMs).toISOString() : undefined,
     upload_speed: node.online ? num(m?.net_tx) ?? 0 : 0,
     download_speed: node.online ? num(m?.net_rx) ?? 0 : 0,
     traffic_used: monthUsed,
@@ -188,7 +193,8 @@ export function toProbeServer(node: MonitorNode, ctx: ServerContext): ProbeServe
     period_start: node.month_start || undefined,
     cumulative_up: num(node.total_tx) ?? num(m?.total_tx),
     cumulative_down: num(node.total_rx) ?? num(m?.total_rx),
-    cpu_pct: m ? Math.round(m.cpu * 10) / 10 : undefined,
+    // A report may omit any figure; the hub passes on only what the agent sent.
+    cpu_pct: cpu !== undefined ? Math.round(cpu * 10) / 10 : undefined,
     loadavg: m?.load?.length === 3 ? m.load.map((v) => Number(v).toFixed(2)).join(' ') : undefined,
     mem_used: num(m?.mem_used),
     mem_total: num(m?.mem_total) || num(node.mem_total),
@@ -203,6 +209,9 @@ export function toProbeServer(node: MonitorNode, ctx: ServerContext): ProbeServe
     tcp_connections: num(m?.tcp),
     udp_connections: num(m?.udp),
     expires_at: node.expires_at || undefined,
+    // Days left on the provider's calendar, as the hub counts them; the UI's
+    // expiry figures read this rather than the date against the visitor's clock.
+    expires_in_days: typeof node.expires_in === 'number' && Number.isFinite(node.expires_in) ? node.expires_in : undefined,
     renewal_price: typeof node.price === 'number' && node.price > 0 ? node.price : undefined,
     renewal_cycle: cycle,
     renewal_currency: normalizeCurrency(node.currency),
@@ -260,9 +269,16 @@ export function rangeSpec(range: string): RangeSpec {
   return { hours: d * 24, bucketSec: d <= 3 ? 3600 : d <= 7 ? 7200 : d <= 14 ? 14400 : 21600 }
 }
 
-/** monitor accepts 60–1440 points per window. */
+/**
+ * Points to ask the hub for. It accepts 60–1440 and turns them into a step of
+ * whole minutes (whole hours past 7 days), rounding the step up. Asking for a
+ * whole multiple of the UI's bucket count makes that step divide the bucket
+ * evenly, so each UI bucket gathers the same number of hub rows instead of one
+ * or two by turns.
+ */
 export function pointsFor(spec: RangeSpec): number {
-  return Math.min(1440, Math.max(60, Math.round((spec.hours * 3600) / spec.bucketSec)))
+  const buckets = Math.max(1, Math.round((spec.hours * 3600) / spec.bucketSec))
+  return Math.min(1440, buckets * Math.ceil(60 / buckets))
 }
 
 type Acc = { ms: number; ok: number; loss: number; samples: number }

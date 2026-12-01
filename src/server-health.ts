@@ -89,10 +89,10 @@ export function serverHealth(server: ProbeServer): HealthResult {
     }
   }
   if (server.expires_at && !isPermanent(server)) {
-    const days = Math.ceil(
-      (new Date(`${server.expires_at}T00:00:00`).getTime() - Date.now()) /
-        86400000
-    )
+    // monitor：优先用 hub 按商家时区算好的剩余天数，不用访客本机时钟去比日期
+    const days = typeof server.expires_in_days === 'number'
+      ? server.expires_in_days
+      : Math.ceil((new Date(`${server.expires_at}T00:00:00`).getTime() - Date.now()) / 86400000)
     if (days < 0) {
       score -= 20
       issues.push('服务器已到期')

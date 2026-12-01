@@ -19,7 +19,7 @@
 | 原版接口 | 现在的数据来源 |
 |---|---|
 | `/api/probe`、`/api/stream` | monitor 的 `/api/nodes`、`/api/ws`（每 2 秒推送） |
-| 卡片和雷达上的实时延迟 | 每个在线节点每 60 秒（可调）拉一次 `/api/nodes/{id}/metrics?hours=1&series=ping` |
+| 卡片和雷达上的实时延迟 | 每个在线节点每 60 秒（可调）拉一次 `/api/nodes/{id}/metrics?hours=1&series=ping`。hub 对所有访客合计只同时处理 4 个历史查询，所以每个页面同一时间只发一个、分散在间隔内发出，被拒（503）时稍后重试 |
 | `/api/series`（历史延迟、系统负载） | `/api/nodes/{id}/metrics`，重新分桶成原版的时间格；保留期够长时额外提供 14 天 / 30 天 |
 | `/api/visitor`（访客线路） | 同源的 `/cdn-cgi/trace`，只在 hub 套了 Cloudflare 代理时可用 |
 

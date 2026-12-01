@@ -772,7 +772,11 @@ async function fetchJsonWithTimeout<T>(url: string, ms: number): Promise<T> {
   const tid = setTimeout(() => ctrl.abort(), ms)
   try {
     const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (!res.ok) {
+      // monitor 主题的本地接口用一行纯文本说明原因（如站点未经 Cloudflare 代理），照原样显示
+      const reason = res.headers.get('content-type')?.startsWith('text/plain') ? (await res.text()).trim() : ''
+      throw new Error(reason || `HTTP ${res.status}`)
+    }
     return (await res.json()) as T
   } finally {
     clearTimeout(tid)

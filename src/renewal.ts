@@ -20,18 +20,28 @@ export function renewalPriceCny(server: Pick<ProbeServer, 'renewal_price' | 'ren
 
 export const isPermanent = (server: Pick<ProbeServer, 'renewal_cycle'>): boolean => server.renewal_cycle === 'permanent'
 
-/** Permanent servers never expire, including when an old expiry date remains. */
-export function expiryTimestamp(server: Pick<ProbeServer, 'renewal_cycle' | 'expires_at'>): number | undefined {
+/**
+ * Permanent servers never expire, including when an old expiry date remains.
+ *
+ * monitor counts the days left on the provider's calendar (`expires_in_days`).
+ * Callers turn this timestamp into days with Math.ceil((ts - now) / day), so it
+ * is placed just inside that many days from now: the figure then matches the
+ * hub's, 0 on the day itself, whatever the visitor's time zone.
+ */
+export function expiryTimestamp(server: Pick<ProbeServer, 'renewal_cycle' | 'expires_at' | 'expires_in_days'>, now = Date.now()): number | undefined {
   if (isPermanent(server) || !server.expires_at) return undefined
+  if (typeof server.expires_in_days === 'number' && Number.isFinite(server.expires_in_days)) {
+    return now + server.expires_in_days * 86400000 - 1000
+  }
   const time = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(server.expires_at) ? `${server.expires_at}T23:59:59` : server.expires_at)
   return Number.isFinite(time) ? time : undefined
 }
 
 /** 最近到期的几台（含已过期，天数为负），按剩余天数从少到多；天数和卡片一样向上取整 */
-export function upcomingExpiries(servers: Array<Pick<ProbeServer, 'name' | 'renewal_cycle' | 'expires_at'>>, now = Date.now(), limit = 3): Array<{ name: string; days: number }> {
+export function upcomingExpiries(servers: Array<Pick<ProbeServer, 'name' | 'renewal_cycle' | 'expires_at' | 'expires_in_days'>>, now = Date.now(), limit = 3): Array<{ name: string; days: number }> {
   return servers
     .flatMap((server) => {
-      const at = expiryTimestamp(server)
+      const at = expiryTimestamp(server, now)
       return at === undefined ? [] : [{ name: server.name || '', at }]
     })
     .sort((a, b) => a.at - b.at)

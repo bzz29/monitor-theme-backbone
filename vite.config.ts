@@ -6,9 +6,10 @@ import react from '@vitejs/plugin-react-swc'
 //   MONITOR_HUB=https://hub.example.com npm run dev
 // Without MONITOR_HUB the dev server proxies to a local hub on 127.0.0.1:9911.
 export default defineConfig({
-  // Relative asset URLs: the hub serves dist/ at the site root, but relative
-  // paths keep the bundle working behind a sub-path reverse proxy too.
-  base: './',
+  // Absolute asset URLs. The hub serves the theme at the site root and answers
+  // any unknown path with index.html; relative URLs would make a page opened at
+  // /some/path ask for /some/path/assets/..., which is answered with that HTML.
+  base: '/',
   plugins: [react()],
   build: {
     outDir: 'dist',

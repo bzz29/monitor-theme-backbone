@@ -19,6 +19,8 @@ const NODES = [
 const PROBES = { 1: '上海电信', 2: '北京联通', 3: '广州移动', 4: 'Cloudflare' }
 const BASE_MS = { HK: 30, JP: 55, SG: 70, US: 150, DE: 210, KR: 60, GB: 220, CN: 12 }
 const start = Date.now()
+let historyCalls = 0
+let historyRefused = 0
 
 const rand = (seed) => { const x = Math.sin(seed) * 10000; return x - Math.floor(x) }
 const peak = (ts) => { const h = (new Date(ts * 1000).getUTCHours() + 8) % 24; return h >= 20 && h < 24 ? 1 : 0 }
@@ -89,7 +91,17 @@ const server = createServer((req, res) => {
     return send(res, 200, { node_locations: '伦敦 UK = -0.12,51.5,London', ping_isp: '', visitor_trace: true, color_mode: process.argv.includes('--light') ? 'light' : 'dark' })
   }
   const m = /^\/api\/nodes\/(\d+)\/metrics$/.exec(p)
-  if (m) return send(res, 200, history(Number(m[1]), url))
+  if (m) {
+    historyCalls++
+    // --flaky: refuse some as the hub's HISTORY_GATE does when four are already running.
+    if (process.argv.includes('--flaky') && Math.random() < 0.3) {
+      historyRefused++
+      return send(res, 503, '查询历史的请求太多，稍后再试', 'text/plain; charset=utf-8')
+    }
+    return send(res, 200, history(Number(m[1]), url))
+  }
+  if (p === '/__stats') return send(res, 200, { historyCalls, historyRefused })
+  if (['/favicon.svg', '/favicon.ico', '/apple-touch-icon.png'].includes(p)) return send(res, 404, '', 'text/plain')
   if (p === '/cdn-cgi/trace') {
     return send(res, 200, 'fl=1\nh=mock\nip=203.0.113.42\nts=0\nvisit_scheme=https\ncolo=HKG\nhttp=http/2\nloc=HK\ntls=TLSv1.3\n', 'text/plain')
   }

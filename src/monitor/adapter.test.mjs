@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { expiryTimestamp } from '../renewal.ts'
 import {
   buildPingSeries, buildSystemSeries, mergeSettings, nodeToday, parseCfTrace, parseLines, parseLocation,
   pointsFor, rangeSpec, renewalCycle, toProbePayload, DEFAULT_SETTINGS,
@@ -27,6 +29,53 @@ test('settings merge keeps defaults for missing or mistyped values', () => {
   assert.equal(s.ping_isp, '')
   assert.equal(mergeSettings({ ping_refresh_seconds: 5 }).ping_refresh_seconds, 30)
   assert.deepEqual(mergeSettings(null), DEFAULT_SETTINGS)
+})
+
+test('the defaults in code are the ones theme.json declares', () => {
+  // The hub stores only the values an operator changed; the theme fills in the
+  // rest from its own defaults, so the two lists must agree.
+  const manifest = JSON.parse(readFileSync(new URL('../../theme.json', import.meta.url), 'utf8'))
+  const declared = Object.fromEntries(manifest.config.filter((f) => f.key).map((f) => [f.key, f.default]))
+  assert.deepEqual(declared, { ...DEFAULT_SETTINGS })
+})
+
+test('a report missing figures gives no NaN', () => {
+  const s = toProbePayload([node({ metrics: { uptime: 5, load: [1, 1, 1] } })], undefined, DEFAULT_SETTINGS, new Map()).servers[0]
+  assert.equal(s.cpu_pct, undefined)
+  assert.equal(s.mem_used, undefined)
+  assert.equal(s.upload_speed, 0)
+  assert.equal(s.mem_total, 1000)
+})
+
+test('offline-since follows the hub clock when it is given', () => {
+  const offline = node({ online: false, metrics: null, last_seen: 1_000, last_seen_ago: 120 })
+  const s = toProbePayload([offline], undefined, DEFAULT_SETTINGS, new Map()).servers[0]
+  assert.ok(Math.abs(Date.parse(s.last_seen) - (Date.now() - 120_000)) < 5_000)
+})
+
+test('expiry days come from the hub calendar', () => {
+  const day = 86_400_000
+  const now = Date.UTC(2026, 11, 1, 23, 30)
+  // The UI's own arithmetic. On the day itself Math.ceil gives -0, which its `=== 0` reads as "today".
+  const days = (server) => Math.ceil((expiryTimestamp(server, now) - now) / day)
+  assert.ok(days({ expires_at: '2026-12-01', expires_in_days: 0 }) === 0)
+  assert.equal(days({ expires_at: '2027-03-01', expires_in_days: 90 }), 90)
+  assert.equal(days({ expires_at: '2026-11-28', expires_in_days: -3 }), -3)
+  assert.equal(expiryTimestamp({ expires_at: '2027-03-01', expires_in_days: 9, renewal_cycle: 'permanent' }, now), undefined)
+  const s = toProbePayload([node({ expires_at: '2027-03-01', expires_in: 90 })], undefined, DEFAULT_SETTINGS, new Map()).servers[0]
+  assert.equal(s.expires_in_days, 90)
+})
+
+test("every range's hub step divides its UI bucket", () => {
+  for (const range of ['1h', '6h', '24h', '3d', '7d', '14d', '30d']) {
+    const spec = rangeSpec(range)
+    const points = pointsFor(spec)
+    assert.ok(points >= 60 && points <= 1440, `${range}: ${points} points`)
+    // The hub's own arithmetic (api.rs `span`).
+    const unit = spec.hours > 7 * 24 ? 3600 : 60
+    const step = unit * Math.max(1, Math.ceil((spec.hours * 3600) / unit / points))
+    assert.equal(spec.bucketSec % step, 0, `${range}: step ${step} vs bucket ${spec.bucketSec}`)
+  }
 })
 
 test('parseLines reads "key = value" lines case-insensitively', () => {
@@ -140,6 +189,7 @@ test('ranges and point counts stay within what monitor accepts', () => {
   assert.deepEqual(rangeSpec('30d'), { hours: 720, bucketSec: 21600 })
   assert.equal(pointsFor(rangeSpec('1h')), 60)
   assert.equal(pointsFor(rangeSpec('30d')), 120)
+  assert.equal(pointsFor(rangeSpec('24h')), 96)
   assert.equal(pointsFor({ hours: 24, bucketSec: 30 }), 1440)
 })
 
