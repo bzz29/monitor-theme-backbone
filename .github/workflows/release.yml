@@ -34,6 +34,11 @@ jobs:
       # script writes nothing and the committed table is built instead.
       - run: npm run carriers
         continue-on-error: true
+      # Build the global IP→ASN shards (public/asn, not committed) from
+      # iptoasn.com. If the download fails the release ships without them and
+      # only Chinese carriers are named.
+      - run: npm run asn
+        continue-on-error: true
       - run: npm test
       - run: npm run build
       - run: npm run package

@@ -11,7 +11,7 @@ import { extname, join, normalize, resolve } from 'node:path'
 
 const PORT = Number(process.env.PORT || 9911)
 const DIST = resolve('dist')
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.png': 'image/png' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.txt': 'text/plain', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.bin': 'application/octet-stream' }
 const NODES = [
   ['HK-1 香港 CN2', 'HK'], ['东京 IIJ', 'JP'], ['SG 新加坡', 'SG'], ['LA 洛杉矶 9929', 'US'],
   ['法兰克福 DE', 'DE'], ['首尔 KR', 'KR'], ['伦敦 UK', 'GB'], ['上海 移动', 'CN'],

@@ -10,6 +10,8 @@ import {
 } from './adapter'
 import type { MonitorHistory, MonitorMe, MonitorNode, ThemeSettings } from './types'
 import { lookupCarrier } from './carrier-lookup'
+import { lookupGlobal } from './asn-lookup'
+import { cnCarrierName } from './cn-carriers'
 import manifest from '../../theme.json'
 
 const realFetch: typeof fetch = window.fetch.bind(window)
@@ -334,9 +336,13 @@ async function visitorHandler(): Promise<Response> {
     const httpRtt = Math.max(1, Math.round(performance.now() - started))
     const visitor = parseCfTrace(body)
     if (!visitor) return text('站点未经 Cloudflare 代理，无法识别访客线路', 503)
-    // The trace has no ASN. Name the carrier from the built-in table of Chinese
-    // carriers' ranges, in this browser; an address outside them stays unnamed.
-    const carrier = typeof visitor.ip === 'string' ? await lookupCarrier(visitor.ip) : null
+    // The trace has no ASN. Name the carrier in this browser, from the global
+    // sharded table (a few KiB: the slice holding this address and one slice of
+    // names), in Chinese for China's carriers. The bundled table of Chinese
+    // carriers answers only when the global one is missing or has no entry.
+    const ip = typeof visitor.ip === 'string' ? visitor.ip : ''
+    const found = ip ? (await lookupGlobal(ip)) ?? (await lookupCarrier(ip)) : null
+    const carrier = found ? { asn: found.asn, isp: cnCarrierName(found.asn) ?? found.isp } : null
     return json({ ...visitor, http_rtt_ms: httpRtt, ...(carrier ? { asn: carrier.asn, isp: carrier.isp } : {}) })
   } catch {
     return text('无法获取访客信息', 503)

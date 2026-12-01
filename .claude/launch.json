@@ -26,6 +26,12 @@
       "port": 9911
     },
     {
+      "name": "mock-hub-us-visitor",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/mock-hub.mjs", "--visitor=8.8.8.8,US"],
+      "port": 9911
+    },
+    {
       "name": "theme-dev",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"],

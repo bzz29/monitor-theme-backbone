@@ -21,13 +21,17 @@
 | `/api/probe`、`/api/stream` | monitor 的 `/api/nodes`、`/api/ws`（每 2 秒推送） |
 | 卡片和雷达上的实时延迟 | 每个在线节点每 60 秒（可调）拉一次 `/api/nodes/{id}/metrics?hours=1&series=ping`。hub 对所有访客合计只同时处理 4 个历史查询，所以每个页面同一时间只发一个、分散在间隔内发出，被拒（503）时稍后重试 |
 | `/api/series`（历史延迟、系统负载） | `/api/nodes/{id}/metrics`，重新分桶成原版的时间格；保留期够长时额外提供 14 天 / 30 天 |
-| `/api/visitor`（访客线路） | 同源的 `/cdn-cgi/trace`（只在 hub 套了 Cloudflare 代理时可用）给出访客 IP、国家和接入点；运营商由主题内置的 IP 表在浏览器里查出 |
+| `/api/visitor`（访客线路） | 同源的 `/cdn-cgi/trace`（只在 hub 套了 Cloudflare 代理时可用）给出访客 IP、国家和接入点；运营商由主题内置的全球 IP 表在浏览器里查出 |
 
 拿不到的数据：
 
 - **节点精确位置**：monitor 只给国家代码，同一国家的节点默认落在同一城市。可以在主题设置「节点位置」里按节点填城市或经纬度。
 - **线路分级**（CN2 GIA、9929 等）：monitor 没有这项信息，可以在「节点线路」里填写。
-- **访客运营商**：`/cdn-cgi/trace` 不含 ASN，所以主题内置了一张国内主要运营商的 IP 表（电信 163 / CN2 / CTG、联通 169 / 9929、移动 / CMI、教育网、科技网、广电），在访客浏览器里对照，不向任何第三方发送访客 IP。数据来自 RIPEstat 公布的各运营商 BGP 宣告前缀（`npm run carriers` 生成 `src/monitor/carrier-table.json`），每次发布时由 GitHub Actions 重新拉取；表约 120 KB（gzip 约 43 KB），只在用到访客线路时加载。海外访客只显示国家，不显示运营商名。
+- **访客运营商**：`/cdn-cgi/trace` 不含 ASN，所以主题内置了 IP→ASN 表，在访客浏览器里对照，不向任何第三方发送访客 IP：
+  - **全球表**（`public/asn/`，`npm run asn` 生成，不提交）：数据来自 [iptoasn.com](https://iptoasn.com/)（公共领域，PDDL v1.0），按 IPv4 首段 / IPv6 前 16 位分片、预先 gzip。浏览器只下载访客地址所在的一片和一片 AS 名称，通常几 KB 到几十 KB。整包约 2.8 MB、350 个文件。
+  - **国内运营商表**（`src/monitor/carrier-table.json`，`npm run carriers` 生成并提交）：RIPEstat 公布的电信 163 / CN2 / CTG、联通 169 / 9929、移动 / CMI、教育网、科技网、广电的 BGP 宣告前缀。全球表缺失时用它兜底。
+  - 国内运营商的 ASN 无论从哪张表查到都显示中文名（`src/monitor/cn-carriers.ts`），其余显示 AS 登记的机构名，如「Google LLC」。
+  - 两张表在每次发布时由 GitHub Actions 重新拉取。
 - 原版的转发链、服务商 logo、成员活动、解锁检测等妙妙屋专有数据没有对应来源，相关区块不显示。
 
 金额按面板里每个节点填的币种显示。monitor 没有汇率数据，总览里的月均成本、剩余价值等合计按币种分别累计（如 `US$30 · HK$80 · ¥3`），不换算成一种货币。
@@ -47,6 +51,8 @@ node scripts/mock-hub.mjs
 ```powershell
 npm run dev
 ```
+
+本地构建前先运行一次 `npm run asn` 生成全球 IP 表（约下载 12 MB），否则海外访客不显示运营商。
 
 第一条启动一个假的 monitor hub（127.0.0.1:9911，带假节点、晚高峰延迟、gzip 推送和假的 `/cdn-cgi/trace`；加 `--light` 时主题设置默认浅色；构建过的话也会像真 hub 一样直接提供 `dist/`）。也可以用 `$env:MONITOR_HUB="https://你的hub"; npm run dev` 直接连真实 hub（需开放公开状态页）。
 

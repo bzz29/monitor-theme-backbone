@@ -1,7 +1,7 @@
 {
   "name": "monitor-theme-backbone",
   "private": true,
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "光缆 · 全球骨干网 3D 主题 for monitor（移植自 JennieCN/backbone-probe 的 Backbone 主题）",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",
@@ -9,8 +9,9 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --experimental-strip-types --test src/monitor/adapter.test.mjs scripts/carrier-table.test.mjs",
+    "test": "node --experimental-strip-types --test src/monitor/adapter.test.mjs scripts/carrier-table.test.mjs scripts/asn-shards.test.mjs",
     "carriers": "node scripts/carrier-table.mjs",
+    "asn": "node scripts/asn-shards.mjs",
     "package": "node scripts/package.mjs",
     "release": "npm run build && npm run package"
   },

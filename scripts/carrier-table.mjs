@@ -10,36 +10,15 @@
 // when RIPEstat cannot be reached.
 import { writeFileSync } from 'node:fs'
 import { flattenPrefixes, packRanges, parseV4Prefix, parseV6Prefix } from './carrier-table-lib.mjs'
+import { CN_CARRIERS } from '../src/monitor/cn-carriers.ts'
 
-// The ASNs the visitor classifier (src/backbone/visitor-trace.ts) recognises.
-// Order matters only for a prefix announced by two of them at the same length:
-// the earlier one keeps it, so premium and international networks come first.
-const CARRIERS = [
-  [4809, '中国电信 CN2'],
-  [23764, '中国电信国际 CTG'],
-  [9929, '中国联通 9929'],
-  [10099, '中国联通国际'],
-  [58453, '中国移动国际 CMI'],
-  [4134, '中国电信'],
-  [4812, '中国电信'],
-  [4816, '中国电信'],
-  [4837, '中国联通'],
-  [17621, '中国联通'],
-  [17622, '中国联通'],
-  [17623, '中国联通'],
-  [9808, '中国移动'],
-  [24400, '中国移动'],
-  ...[56040, 56041, 56042, 56044, 56046, 56047, 56048].map((asn) => [asn, '中国移动']),
-  [4538, '中国教育网'],
-  [7497, '中国科技网'],
-  [7641, '中国广电'],
-  [139018, '中国广电'],
-]
+// The ASNs and names, shared with the lookup (src/monitor/cn-carriers.ts).
+const CARRIERS = CN_CARRIERS
 
 const OUT = new URL('../src/monitor/carrier-table.json', import.meta.url)
 
 async function announced(asn) {
-  const url = `https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${asn}&sourceapp=monitor-theme-backbone`
+  const url = `https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS${asn}&sourceapp=probe-theme-build`
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(90_000) })
