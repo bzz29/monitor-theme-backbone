@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { expiryTimestamp } from '../renewal.ts'
+import { expiryTimestamp, monthlyPrice } from '../renewal.ts'
+import { addMoney, formatTotals, money } from '../money.ts'
 import {
   buildPingSeries, buildSystemSeries, mergeSettings, nodeToday, parseCfTrace, parseLines, parseLocation,
   pointsFor, rangeSpec, renewalCycle, toProbePayload, DEFAULT_SETTINGS,
@@ -76,6 +77,22 @@ test("every range's hub step divides its UI bucket", () => {
     const step = unit * Math.max(1, Math.ceil((spec.hours * 3600) / unit / points))
     assert.equal(spec.bucketSec % step, 0, `${range}: step ${step} vs bucket ${spec.bucketSec}`)
   }
+})
+
+test('money stays in the currency the panel set, totalled per currency', () => {
+  assert.deepEqual(monthlyPrice({ renewal_price: 60, renewal_currency: 'USD', renewal_cycle: 'year' }), { value: 5, currency: 'USD' })
+  assert.equal(monthlyPrice({ renewal_price: 60, renewal_currency: 'USD', renewal_cycle: 'permanent' }), null)
+  const totals = new Map()
+  addMoney(totals, 'usd', 5)
+  addMoney(totals, 'USD', 13)
+  addMoney(totals, 'CNY', 30)
+  addMoney(totals, 'HKD', 0)
+  assert.equal(formatTotals(totals), `${money(30, 'CNY', 0)} · ${money(18, 'USD', 0)}`)
+  assert.equal(formatTotals(new Map()), null)
+  assert.equal(money(18, 'USD', 0), 'US$18')
+  assert.equal(money(30, 'CNY', 0), '¥30')
+  // A hub before 1.3.1 could hold a code Intl rejects.
+  assert.equal(money(1.5, '$$', 2), '$$ 1.50')
 })
 
 test('parseLines reads "key = value" lines case-insensitively', () => {

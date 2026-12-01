@@ -1,6 +1,7 @@
 import type { ProbeServer } from './types'
 import { CYCLE_DAYS, CYCLE_MONTHS, expiryTimestamp, isPermanent } from './renewal.ts'
 import { isOneTimeTraffic, trafficPeriodMonths } from './traffic-display.ts'
+import { money } from './money.ts'
 export { CYCLE_DAYS } from './renewal.ts'
 const BYTES_PER_TB = 1024 ** 4
 
@@ -61,5 +62,5 @@ export function computeRemainingValue(server: ProbeServer): RemainingValue | nul
 
 export function formatMoney(value: number, currency: string, isCny: boolean, precise = false): string {
   if (isCny) return precise ? `¥${value.toFixed(2)}` : `¥${value.toFixed(0)}`
-  return `${currency} ${value.toFixed(2)}`
+  return money(value, currency, 2)
 }

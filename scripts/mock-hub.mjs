@@ -40,7 +40,8 @@ function node(n) {
     } : null,
     os: 'Debian GNU/Linux 12', kernel: '6.1.0-28-amd64', arch: 'x86_64', virt: 'kvm', cpu_name: 'AMD EPYC 7763', cpu_cores: 2,
     mem_total: 2 * 2 ** 30, swap_total: 0, disk_total: 40 * 2 ** 30, agent_version: '1.0.0',
-    price: 5 + n.id, currency: 'USD', billing_cycle: n.id % 2 ? 'monthly' : 'yearly', expires_at: '2027-03-01', expires_in: 90,
+    // Mixed currencies, as an operator billed by providers in several countries has.
+    price: n.id === 8 ? 30 : n.id === 3 ? 80 : 5 + n.id, currency: n.id === 8 ? 'CNY' : n.id === 3 ? 'HKD' : 'USD', billing_cycle: n.id % 2 ? 'monthly' : 'yearly', expires_at: '2027-03-01', expires_in: 90,
     traffic_limit: 1e12, traffic_base: 1024, traffic_mode: 'both', traffic_reset_day: 1,
     total_rx: 9e11, total_tx: 5e11, month_rx: 1.2e11, month_tx: 0.8e11, month_used: 2e11, month_start: '2026-12-01',
     day_rx: 4e9, day_tx: 2e9,

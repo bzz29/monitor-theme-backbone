@@ -22,7 +22,8 @@ import {
 } from 'lucide-react'
 import type { ForwardChainData, ProbePayload, ProbeServer } from '../types'
 import { computeMonthlyTrafficCost, computeRemainingValue, formatMoney } from '../value'
-import { CYCLE_LABELS, CYCLE_MONTHS, expiryTimestamp, isPermanent, renewalPriceCny, upcomingExpiries } from '../renewal'
+import { CYCLE_LABELS, expiryTimestamp, isPermanent, monthlyPrice, renewalPrice, upcomingExpiries } from '../renewal'
+import { addMoney, formatTotals, money, scaleMoney, type MoneyTotals } from '../money'
 import { averageLatency, percentage, resourcePercentage, serverHealth } from '../server-health'
 import { classifyServer, type ServerCategoryKey } from '../server-categories'
 import { ProviderLogo } from '../ProviderLogo'
@@ -63,14 +64,6 @@ function fmtUptime(sec?: number, en = false): string {
   return en ? `${h}h ${m}m` : `${h}时 ${m}分`
 }
 
-function serverMonthlyCny(server: ProbeServer): number | null {
-  if (isPermanent(server)) return null
-  const cny = renewalPriceCny(server)
-  if (cny === undefined) return null
-  const months = CYCLE_MONTHS[server.renewal_cycle ?? 'month']
-  if (!months || !Number.isFinite(months)) return null
-  return cny / months
-}
 
 function serverExpiryDays(server: ProbeServer, now = Date.now()): number | null {
   const ts = expiryTimestamp(server)
@@ -427,7 +420,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
       const trafficUsed = server.traffic_used ?? server.traffic_used_total ?? 0
       const quotaPct = server.traffic_limit ? percentage(trafficUsed, server.traffic_limit) : 0
       const remaining = computeRemainingValue(server)
-      const monthlyCny = serverMonthlyCny(server)
+      const monthly = monthlyPrice(server)
       const monthlyCostMeta = computeMonthlyTrafficCost(server)
       const expiryDays = serverExpiryDays(server, now)
       const carrier = resolveCarrierProfile(`${server.name || ''} ${server.provider_name || ''}`, category, server.return_routes)
@@ -443,7 +436,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
         trafficUsed,
         quotaPct,
         remaining,
-        monthlyCny,
+        monthly,
         monthlyCostMeta,
         expiryDays,
         carrier,
@@ -460,14 +453,16 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
     const totalUp = enriched.reduce((s, e) => s + (e.server.upload_speed || 0), 0)
     const totalDown = enriched.reduce((s, e) => s + (e.server.download_speed || 0), 0)
     const totalTraffic = enriched.reduce((s, e) => s + e.trafficUsed, 0)
-    const totalMonthlyCny = enriched.reduce((s, e) => s + (e.monthlyCny ?? 0), 0)
-    const totalRemainingCny = enriched.reduce((s, e) => s + (e.remaining?.isCny ? e.remaining.value : 0), 0)
-    const due30Cny = enriched.reduce((s, e) => {
-      if (e.expiryDays !== null && e.expiryDays >= 0 && e.expiryDays <= 30) {
-        return s + (renewalPriceCny(e.server) ?? 0)
-      }
-      return s
-    }, 0)
+    // 按后台填的币种分别累计（monitor 没有汇率，不换算成人民币）
+    const totalMonthly: MoneyTotals = new Map()
+    const totalRemaining: MoneyTotals = new Map()
+    const due30: MoneyTotals = new Map()
+    for (const e of enriched) {
+      if (e.monthly) addMoney(totalMonthly, e.monthly.currency, e.monthly.value)
+      if (e.remaining) addMoney(totalRemaining, e.remaining.currency, e.remaining.value)
+      const price = renewalPrice(e.server)
+      if (price && e.expiryDays !== null && e.expiryDays >= 0 && e.expiryDays <= 30) addMoney(due30, price.currency, price.value)
+    }
     const dueSoon = upcomingExpiries(servers, Date.now(), 6).filter((x) => x.days <= 14)
 
     // Aggregate daily traffic across all servers by date
@@ -492,9 +487,9 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
       totalUp,
       totalDown,
       totalTraffic,
-      totalMonthlyCny,
-      totalRemainingCny,
-      due30Cny,
+      totalMonthly,
+      totalRemaining,
+      due30,
       dueSoon,
       fleetDaily,
     }
@@ -527,7 +522,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
       if (sortKey === 'latency') return (a.latency ?? 9999) - (b.latency ?? 9999)
       if (sortKey === 'traffic') return b.trafficUsed - a.trafficUsed
       if (sortKey === 'expiry') return (a.expiryDays ?? 99999) - (b.expiryDays ?? 99999)
-      if (sortKey === 'cost') return (b.monthlyCny ?? -1) - (a.monthlyCny ?? -1)
+      if (sortKey === 'cost') return (b.monthly?.value ?? -1) - (a.monthly?.value ?? -1)
       return a.index - b.index
     })
   }, [enriched, query, regionFilter, catFilter, sortKey])
@@ -578,10 +573,10 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
         <div className="bfo-kpi">
           <div className="bfo-kpi-label"><Wallet size={13} /> {t('kpiCost')}</div>
           <div className="bfo-kpi-val bb-mono">
-            <strong>{summary.totalMonthlyCny > 0 ? `¥${summary.totalMonthlyCny.toFixed(0)}/m` : '—'}</strong>
+            <strong>{formatTotals(summary.totalMonthly) ? `${formatTotals(summary.totalMonthly)}/m` : '—'}</strong>
           </div>
           <div className="bfo-kpi-sub bb-mono">
-            {summary.totalRemainingCny > 0 ? `${t('remainingValue')} ¥${summary.totalRemainingCny.toFixed(0)}` : t('noBillingData')}
+            {formatTotals(summary.totalRemaining) ? `${t('remainingValue')} ${formatTotals(summary.totalRemaining)}` : t('noBillingData')}
           </div>
         </div>
 
@@ -839,10 +834,10 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
       {tab === 'billing' && (
         <div className="bfo-section">
           <div className="bfo-billing-kpis bb-mono">
-            <div className="bfo-bk"><span>{t('billingMonthly')}</span><strong>¥{summary.totalMonthlyCny.toFixed(1)}</strong></div>
-            <div className="bfo-bk"><span>{t('billingYearly')}</span><strong>¥{(summary.totalMonthlyCny * 12).toFixed(0)}</strong></div>
-            <div className="bfo-bk"><span>{t('billingRemaining')}</span><strong>¥{summary.totalRemainingCny.toFixed(0)}</strong></div>
-            <div className="bfo-bk"><span>{t('billingDue30d')}</span><strong className={summary.due30Cny > 0 ? 'is-warn' : ''}>¥{summary.due30Cny.toFixed(0)}</strong></div>
+            <div className="bfo-bk"><span>{t('billingMonthly')}</span><strong>{formatTotals(summary.totalMonthly, 1) ?? '—'}</strong></div>
+            <div className="bfo-bk"><span>{t('billingYearly')}</span><strong>{formatTotals(scaleMoney(summary.totalMonthly, 12)) ?? '—'}</strong></div>
+            <div className="bfo-bk"><span>{t('billingRemaining')}</span><strong>{formatTotals(summary.totalRemaining) ?? '—'}</strong></div>
+            <div className="bfo-bk"><span>{t('billingDue30d')}</span><strong className={summary.due30.size > 0 ? 'is-warn' : ''}>{formatTotals(summary.due30) ?? '—'}</strong></div>
           </div>
 
           <div className="bfo-panel">
@@ -902,7 +897,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
                 <tbody>
                   {[...enriched]
                     .filter((e) => e.server.renewal_price !== undefined || e.expiryDays !== null)
-                    .sort((a, b) => (b.monthlyCny ?? -1) - (a.monthlyCny ?? -1))
+                    .sort((a, b) => (b.monthly?.value ?? -1) - (a.monthly?.value ?? -1))
                     .map((e) => (
                       <tr key={e.index} onClick={() => openServerDetail(e.index)}>
                         <td className="bfo-td-name">
@@ -915,7 +910,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
                             ? `${formatMoney(e.server.renewal_price, e.server.renewal_currency || 'CNY', (e.server.renewal_currency || 'CNY').toUpperCase() === 'CNY', true)} / ${CYCLE_LABELS[e.server.renewal_cycle || 'month'] || ''}`
                             : '—'}
                         </td>
-                        <td>{e.monthlyCny !== null ? `¥${e.monthlyCny.toFixed(1)}/m` : '—'}</td>
+                        <td>{e.monthly ? `${money(e.monthly.value, e.monthly.currency, 1)}/m` : '—'}</td>
                         <td>
                           {e.monthlyCostMeta
                             ? `${formatMoney(e.monthlyCostMeta.perTB, e.monthlyCostMeta.currency, e.monthlyCostMeta.isCny, true)}/TB`

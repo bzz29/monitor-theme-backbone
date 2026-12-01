@@ -20,6 +20,25 @@ export function renewalPriceCny(server: Pick<ProbeServer, 'renewal_price' | 'ren
 
 export const isPermanent = (server: Pick<ProbeServer, 'renewal_cycle'>): boolean => server.renewal_cycle === 'permanent'
 
+type Priced = Pick<ProbeServer, 'renewal_price' | 'renewal_price_cny' | 'renewal_currency' | 'renewal_cycle'>
+const validPrice = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
+
+/** 续费价：有人民币换算时用换算值，否则按后台填的币种原样返回（monitor 没有汇率，不做换算）。 */
+export function renewalPrice(server: Priced): { value: number; currency: string } | null {
+  if (validPrice(server.renewal_price_cny)) return { value: server.renewal_price_cny, currency: 'CNY' }
+  if (validPrice(server.renewal_price)) return { value: server.renewal_price, currency: server.renewal_currency?.trim().toUpperCase() || 'CNY' }
+  return null
+}
+
+/** 按付款周期摊到每月的价格，币种同上；一次性买断没有月成本。 */
+export function monthlyPrice(server: Priced): { value: number; currency: string } | null {
+  if (isPermanent(server)) return null
+  const price = renewalPrice(server)
+  const months = CYCLE_MONTHS[server.renewal_cycle ?? 'month']
+  if (!price || !months || !Number.isFinite(months)) return null
+  return { value: price.value / months, currency: price.currency }
+}
+
 /**
  * Permanent servers never expire, including when an old expiry date remains.
  *

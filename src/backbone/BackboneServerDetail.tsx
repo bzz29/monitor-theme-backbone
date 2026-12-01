@@ -31,7 +31,8 @@ import { useNetworkSpeed } from '../use-network-speed'
 import { selectTriIspPingSeries } from './telemetry-widgets'
 import { ProviderLogo } from '../ProviderLogo'
 import { computeMonthlyTrafficCost, computeRemainingValue, formatMoney } from '../value'
-import { CYCLE_LABELS, CYCLE_MONTHS, expiryTimestamp, isPermanent, renewalPriceCny } from '../renewal'
+import { CYCLE_LABELS, expiryTimestamp, isPermanent, monthlyPrice } from '../renewal'
+import { money } from '../money'
 import { serverHealth } from '../server-health'
 import { connectionTrendRows, systemTrendRows, type SystemSeries } from '../mini/mini-trends'
 import { DailyTrafficBars } from './BackboneFleetOverview'
@@ -1204,9 +1205,8 @@ export default function BackboneServerDetail({
   const monthlyTraffic = computeMonthlyTrafficCost(server)
   const expiryTs = expiryTimestamp(server)
   const expiryDays = expiryTs !== undefined ? Math.ceil((expiryTs - Date.now()) / 86400000) : null
-  const cnyPrice = renewalPriceCny(server)
-  const months = CYCLE_MONTHS[server.renewal_cycle ?? 'month']
-  const monthlyCny = !isPermanent(server) && cnyPrice !== undefined && months && Number.isFinite(months) ? cnyPrice / months : null
+  // 后台填的币种原样显示（monitor 没有汇率，不换算成人民币）
+  const monthly = monthlyPrice(server)
 
   const categoryLabels: Record<typeof category, string> = lang === 'en'
     ? {
@@ -1460,10 +1460,10 @@ export default function BackboneServerDetail({
                         </dd>
                       </div>
                     )}
-                    {monthlyCny !== null && (
+                    {monthly && (
                       <div>
                         <dt>{t('monthlyCost')}</dt>
-                        <dd>¥{monthlyCny.toFixed(2)} / {lang === 'en' ? 'mo' : '月'}</dd>
+                        <dd>{money(monthly.value, monthly.currency, 2)} / {lang === 'en' ? 'mo' : '月'}</dd>
                       </div>
                     )}
                     {remaining && (
