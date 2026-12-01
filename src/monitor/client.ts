@@ -9,6 +9,7 @@ import {
   pointsFor, rangeSpec, toProbePayload, DEFAULT_SETTINGS,
 } from './adapter'
 import type { MonitorHistory, MonitorMe, MonitorNode, ThemeSettings } from './types'
+import { lookupCarrier } from './carrier-lookup'
 import manifest from '../../theme.json'
 
 const realFetch: typeof fetch = window.fetch.bind(window)
@@ -326,7 +327,11 @@ async function visitorHandler(): Promise<Response> {
   try {
     const res = await realFetch('/cdn-cgi/trace', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
     const visitor = res.ok ? parseCfTrace(await res.text()) : null
-    return visitor ? json(visitor) : text('站点未经 Cloudflare 代理，无法识别访客线路', 503)
+    if (!visitor) return text('站点未经 Cloudflare 代理，无法识别访客线路', 503)
+    // The trace has no ASN. Name the carrier from the built-in table of Chinese
+    // carriers' ranges, in this browser; an address outside them stays unnamed.
+    const carrier = typeof visitor.ip === 'string' ? await lookupCarrier(visitor.ip) : null
+    return json(carrier ? { ...visitor, asn: carrier.asn, isp: carrier.isp } : visitor)
   } catch {
     return text('无法获取访客信息', 503)
   }

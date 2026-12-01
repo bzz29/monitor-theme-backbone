@@ -29,6 +29,11 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # Refresh the carrier IP table (visitor route) from RIPEstat, so each
+      # release carries current routing data. If RIPEstat cannot be reached the
+      # script writes nothing and the committed table is built instead.
+      - run: npm run carriers
+        continue-on-error: true
       - run: npm test
       - run: npm run build
       - run: npm run package

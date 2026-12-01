@@ -104,7 +104,9 @@ const server = createServer((req, res) => {
   if (p === '/__stats') return send(res, 200, { historyCalls, historyRefused })
   if (['/favicon.svg', '/favicon.ico', '/apple-touch-icon.png'].includes(p)) return send(res, 404, '', 'text/plain')
   if (p === '/cdn-cgi/trace') {
-    return send(res, 200, 'fl=1\nh=mock\nip=203.0.113.42\nts=0\nvisit_scheme=https\ncolo=HKG\nhttp=http/2\nloc=HK\ntls=TLSv1.3\n', 'text/plain')
+    // --visitor=<ip>[,<country>] pretends the visitor comes from that address, e.g. --visitor=221.183.1.1,CN
+    const [ip, loc] = (process.argv.find((a) => a.startsWith('--visitor='))?.slice(10) || '203.0.113.42,HK').split(',')
+    return send(res, 200, `fl=1\nh=mock\nip=${ip}\nts=0\nvisit_scheme=https\ncolo=HKG\nhttp=http/2\nloc=${loc || 'CN'}\ntls=TLSv1.3\n`, 'text/plain')
   }
   if (p.startsWith('/api/')) return send(res, 404, '没有这个接口', 'text/plain; charset=utf-8')
   // Like the hub: serve the built theme from dist/, unknown paths fall back to index.html.

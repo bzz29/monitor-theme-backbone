@@ -21,13 +21,13 @@
 | `/api/probe`、`/api/stream` | monitor 的 `/api/nodes`、`/api/ws`（每 2 秒推送） |
 | 卡片和雷达上的实时延迟 | 每个在线节点每 60 秒（可调）拉一次 `/api/nodes/{id}/metrics?hours=1&series=ping`。hub 对所有访客合计只同时处理 4 个历史查询，所以每个页面同一时间只发一个、分散在间隔内发出，被拒（503）时稍后重试 |
 | `/api/series`（历史延迟、系统负载） | `/api/nodes/{id}/metrics`，重新分桶成原版的时间格；保留期够长时额外提供 14 天 / 30 天 |
-| `/api/visitor`（访客线路） | 同源的 `/cdn-cgi/trace`，只在 hub 套了 Cloudflare 代理时可用 |
+| `/api/visitor`（访客线路） | 同源的 `/cdn-cgi/trace`（只在 hub 套了 Cloudflare 代理时可用）给出访客 IP、国家和接入点；运营商由主题内置的 IP 表在浏览器里查出 |
 
 拿不到的数据：
 
 - **节点精确位置**：monitor 只给国家代码，同一国家的节点默认落在同一城市。可以在主题设置「节点位置」里按节点填城市或经纬度。
 - **线路分级**（CN2 GIA、9929 等）：monitor 没有这项信息，可以在「节点线路」里填写。
-- **访客运营商 / ASN**：`/cdn-cgi/trace` 不含 ASN，访客线路只能定位到 IP、国家和 Cloudflare 接入点。
+- **访客运营商**：`/cdn-cgi/trace` 不含 ASN，所以主题内置了一张国内主要运营商的 IP 表（电信 163 / CN2 / CTG、联通 169 / 9929、移动 / CMI、教育网、科技网、广电），在访客浏览器里对照，不向任何第三方发送访客 IP。数据来自 RIPEstat 公布的各运营商 BGP 宣告前缀（`npm run carriers` 生成 `src/monitor/carrier-table.json`），每次发布时由 GitHub Actions 重新拉取；表约 120 KB（gzip 约 43 KB），只在用到访客线路时加载。海外访客只显示国家，不显示运营商名。
 - 原版的转发链、服务商 logo、成员活动、解锁检测等妙妙屋专有数据没有对应来源，相关区块不显示。
 
 金额按面板里每个节点填的币种显示。monitor 没有汇率数据，总览里的月均成本、剩余价值等合计按币种分别累计（如 `US$30 · HK$80 · ¥3`），不换算成一种货币。
