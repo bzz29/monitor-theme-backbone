@@ -1,0 +1,55 @@
+# 光缆 · 全球骨干网 3D —— monitor 主题
+
+把 [JennieCN/backbone-probe](https://github.com/JennieCN/backbone-probe) 里的 Backbone 主题（3D 昼夜地球、星环延迟雷达、长周期晚高峰分析、实时访客线路）移植成 [monitor](https://github.com/monitor-probe/monitor) 的公开状态页主题。
+
+## 安装
+
+在 monitor 面板「主题」页填入 `https://github.com/bzz29/monitor-theme-backbone`，点「从 GitHub 安装」，然后选中「光缆 · 全球骨干网 3D」即可，无需重启。之后有新版本时，面板里点一键更新。
+
+也可以从 Releases 下载 `theme.tar.gz` 手动上传，或自己构建：`npm ci && npm run release`。
+
+## 发布新版本
+
+把 `theme.json` 里的 `version` 改大（`package.json` 同步改），推送到 `main`。GitHub Actions 会跑测试、构建，并自动发布 `v<version>` release，附带 `theme.tar.gz`。版本号没变的推送只测试和构建，不发布。
+
+## 和原版的区别
+
+原版跑在 Cloudflare Worker 后面，由 Worker 把各家探针后端转换成统一数据。monitor 主题只是静态文件，所以这部分改在浏览器里完成（`src/monitor/`）：
+
+| 原版接口 | 现在的数据来源 |
+|---|---|
+| `/api/probe`、`/api/stream` | monitor 的 `/api/nodes`、`/api/ws`（每 2 秒推送） |
+| 卡片和雷达上的实时延迟 | 每个在线节点每 60 秒（可调）拉一次 `/api/nodes/{id}/metrics?hours=1&series=ping` |
+| `/api/series`（历史延迟、系统负载） | `/api/nodes/{id}/metrics`，重新分桶成原版的时间格；保留期够长时额外提供 14 天 / 30 天 |
+| `/api/visitor`（访客线路） | 同源的 `/cdn-cgi/trace`，只在 hub 套了 Cloudflare 代理时可用 |
+
+拿不到的数据：
+
+- **节点精确位置**：monitor 只给国家代码，同一国家的节点默认落在同一城市。可以在主题设置「节点位置」里按节点填城市或经纬度。
+- **线路分级**（CN2 GIA、9929 等）：monitor 没有这项信息，可以在「节点线路」里填写。
+- **访客运营商 / ASN**：`/cdn-cgi/trace` 不含 ASN，访客线路只能定位到 IP、国家和 Cloudflare 接入点。
+- 原版的转发链、服务商 logo、成员活动、解锁检测等妙妙屋专有数据没有对应来源，相关区块不显示。
+
+monitor 的延迟监控只测 TCP 握手（不是 ICMP）。名称里带电信 / 联通 / 移动（或 189 / 10010 / 10086）的监控会自动归到对应运营商，其余可以在「监控对应运营商」里指定。
+
+## 第三方请求
+
+主题读取的所有数据都来自 hub 同源接口。唯一的外部请求和原版一样：3D 地球的卫星底图瓦片取自 `server.arcgisonline.com`。访客在访客线路面板里主动打开「双测」时，才会请求 `myip.ipip.net`。
+
+## 开发
+
+```powershell
+node scripts/mock-hub.mjs
+```
+
+```powershell
+npm run dev
+```
+
+第一条启动一个假的 monitor hub（127.0.0.1:9911，带假节点、晚高峰延迟、gzip 推送和假的 `/cdn-cgi/trace`；加 `--light` 时主题设置默认浅色；构建过的话也会像真 hub 一样直接提供 `dist/`）。也可以用 `$env:MONITOR_HUB="https://你的hub"; npm run dev` 直接连真实 hub（需开放公开状态页）。
+
+`npm test` 跑数据转换层的单元测试，`npm run typecheck` 做类型检查。
+
+## 许可证
+
+上游代码以 **Miaomiaowu X Source Available License v1.0（MSAL-1.0）** 发布，本主题沿用，全文见 [LICENSE](LICENSE)。要点：仅限非商业使用；分发或通过网络提供修改版时须公开完整源码；修改版不得使用「妙妙屋」名称和标识。原作者及版权见 LICENSE。

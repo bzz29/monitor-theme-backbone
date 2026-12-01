@@ -1,0 +1,7 @@
+node_modules/
+dist/
+theme.tar.gz
+_upstream/
+*.log
+theme.tar.gz.sha256
+.claude/settings.local.json

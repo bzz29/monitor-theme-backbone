@@ -1,0 +1,79 @@
+{
+  "name": "光缆 · 全球骨干网 3D",
+  "short": "backbone",
+  "description": "3D 昼夜地球、星环延迟雷达、长周期晚高峰分析与实时访客线路。移植自 JennieCN/backbone-probe，以 MSAL-1.0 发布，仅限非商业使用。",
+  "version": "0.1.1",
+  "author": "bzz29",
+  "url": "https://github.com/bzz29/monitor-theme-backbone",
+  "config": [
+    { "type": "title", "label": "站点" },
+    {
+      "key": "site_title",
+      "type": "string",
+      "label": "页面标题",
+      "default": "",
+      "help": "留空则使用面板「设置」里的站点名"
+    },
+    {
+      "key": "color_mode",
+      "type": "select",
+      "label": "默认配色",
+      "default": "dark",
+      "options": [
+        { "value": "dark", "label": "深色" },
+        { "value": "light", "label": "浅色" }
+      ],
+      "help": "访客在页面上切换后以访客的选择为准"
+    },
+    {
+      "key": "network_speed_unit",
+      "type": "select",
+      "label": "网速单位",
+      "default": "bits",
+      "options": [
+        { "value": "bits", "label": "比特（Mbps）" },
+        { "value": "bytes", "label": "字节（MB/s）" }
+      ]
+    },
+    { "type": "title", "label": "节点位置与线路" },
+    {
+      "key": "node_locations",
+      "type": "text",
+      "label": "节点位置",
+      "default": "",
+      "help": "monitor 只提供国家代码，同国节点会落在同一城市。每行一条：「节点名 = 城市」，如「HK-1 = 香港」「LA = Los Angeles」；或写经纬度「节点名 = 经度,纬度,城市名」，如「东京 = 139.69,35.69,Tokyo」"
+    },
+    {
+      "key": "node_lines",
+      "type": "text",
+      "label": "节点线路",
+      "default": "",
+      "help": "用于线路分级与光缆着色。每行一条：「节点名 = 线路描述」，如「HK-1 = CN2 GIA」「LA = 9929」"
+    },
+    { "type": "title", "label": "延迟监控" },
+    {
+      "key": "ping_isp",
+      "type": "text",
+      "label": "监控对应运营商",
+      "default": "",
+      "help": "名称里带电信 / 联通 / 移动（或 189 / 10010 / 10086）的监控会自动识别。其余每行一条：「监控名 = 电信」（可填 电信 / 联通 / 移动）"
+    },
+    {
+      "key": "ping_refresh_seconds",
+      "type": "number",
+      "label": "延迟刷新间隔（秒）",
+      "default": 60,
+      "min": 30,
+      "max": 600,
+      "help": "雷达和卡片上的实时延迟，每个节点每隔这么久拉一次最近 1 小时的记录"
+    },
+    { "type": "title", "label": "访客线路" },
+    {
+      "key": "visitor_trace",
+      "type": "boolean",
+      "label": "启用实时访客线路",
+      "default": true,
+      "help": "读取同源的 /cdn-cgi/trace，只在 hub 套了 Cloudflare 代理时可用，不请求任何第三方。没套 Cloudflare 时这一块会显示无法获取"
+    }
+  ]
+}

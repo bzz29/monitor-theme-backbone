@@ -1,0 +1,68 @@
+name: release
+
+# Every push to main is tested and built. When theme.json's version has no
+# release yet, the build is published as release v<version> with theme.tar.gz,
+# which is what the monitor panel's "install from GitHub" and one-click update
+# download. So releasing is: bump "version" in theme.json, push.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # No credential left in .git/config: npm install scripts run in this job,
+      # and only the release step is handed the token.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run package
+      - run: sha256sum theme.tar.gz | cut -d' ' -f1 | tee theme.tar.gz.sha256
+
+      - id: version
+        run: echo "tag=v$(node -p 'require("./theme.json").version')" >> "$GITHUB_OUTPUT"
+
+      # The hub offers an update whenever the latest release's tag differs from
+      # the installed theme.json version, so the two must always match.
+      - id: existing
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "${{ steps.version.outputs.tag }} is already released; bump theme.json's version to publish a new one."
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.existing.outputs.released == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ steps.version.outputs.tag }}"
+          theme.tar.gz theme.tar.gz.sha256
+          --repo "$GITHUB_REPOSITORY"
+          --target "$GITHUB_SHA"
+          --title "${{ steps.version.outputs.tag }}"
+          --generate-notes
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: theme
+          path: theme.tar.gz

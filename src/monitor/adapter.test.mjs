@@ -1,0 +1,153 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  buildPingSeries, buildSystemSeries, mergeSettings, nodeToday, parseCfTrace, parseLines, parseLocation,
+  pointsFor, rangeSpec, renewalCycle, toProbePayload, DEFAULT_SETTINGS,
+} from './adapter.ts'
+
+const node = (over = {}) => ({
+  id: 1, name: 'HK-1', sort: 0, online: true, country: 'hk', last_seen: 1_800_000_000,
+  metrics: {
+    uptime: 3600, cpu: 12.34, load: [0.1, 0.2, 0.3], mem_total: 1000, mem_used: 400, swap_total: 0, swap_used: 0,
+    disk_total: 5000, disk_used: 1000, net_rx: 2000, net_tx: 1000, total_rx: 9, total_tx: 8, month_rx: 7, month_tx: 6,
+    tcp: 10, udp: 2, procs: 90,
+  },
+  os: 'Debian', kernel: '6.1', arch: 'x86_64', virt: 'kvm', cpu_name: 'EPYC', cpu_cores: 2,
+  mem_total: 1000, swap_total: 0, disk_total: 5000, price: 10, currency: '$', billing_cycle: 'monthly',
+  expires_at: '2027-01-01', traffic_limit: 0, total_rx: 9, total_tx: 8, month_rx: 7, month_tx: 6, month_used: 13,
+  day_rx: 3, day_tx: 4,
+  ...over,
+})
+
+test('settings merge keeps defaults for missing or mistyped values', () => {
+  const s = mergeSettings({ color_mode: 'light', ping_refresh_seconds: '90', visitor_trace: false, ping_isp: 5 })
+  assert.equal(s.color_mode, 'light')
+  assert.equal(s.ping_refresh_seconds, DEFAULT_SETTINGS.ping_refresh_seconds)
+  assert.equal(s.visitor_trace, false)
+  assert.equal(s.ping_isp, '')
+  assert.equal(mergeSettings({ ping_refresh_seconds: 5 }).ping_refresh_seconds, 30)
+  assert.deepEqual(mergeSettings(null), DEFAULT_SETTINGS)
+})
+
+test('parseLines reads "key = value" lines case-insensitively', () => {
+  const map = parseLines('# comment\nHK-1 = 香港\n\n东京＝139.69,35.69,Tokyo\nbad line\n=x')
+  assert.equal(map.get('hk-1'), '香港')
+  assert.equal(map.get('东京'), '139.69,35.69,Tokyo')
+  assert.equal(map.size, 2)
+})
+
+test('parseLocation tells coordinates from city names', () => {
+  assert.deepEqual(parseLocation('139.69,35.69,Tokyo'), { coords: [139.69, 35.69], city: 'Tokyo' })
+  assert.deepEqual(parseLocation('-118.24, 34.05'), { coords: [-118.24, 34.05], city: undefined })
+  assert.deepEqual(parseLocation('Los Angeles'), { city: 'Los Angeles' })
+  assert.deepEqual(parseLocation('500,10'), { city: '500,10' })
+})
+
+test('billing cycles map onto the renewal cycles the UI knows', () => {
+  assert.equal(renewalCycle('monthly'), 'month')
+  assert.equal(renewalCycle('semiannual'), 'half_year')
+  assert.equal(renewalCycle('once'), 'permanent')
+  assert.equal(renewalCycle('3m'), 'quarter')
+  assert.equal(renewalCycle('24m'), 'two_year')
+  assert.equal(renewalCycle(''), undefined)
+})
+
+test('a monitor node becomes a probe server', () => {
+  const settings = mergeSettings({ node_locations: 'hk-1 = 114.1,22.3,Kowloon', node_lines: 'HK-1 = CN2 GIA' })
+  const payload = toProbePayload([node()], { site_name: '我的探针', history_days: 30 }, settings, new Map())
+  assert.equal(payload.title, '我的探针')
+  assert.equal(payload.history_days, 30)
+  const s = payload.servers[0]
+  assert.equal(s.region_country, 'HK')
+  assert.equal(s.region, '🇭🇰')
+  assert.equal(s.cpu_pct, 12.3)
+  assert.equal(s.loadavg, '0.10 0.20 0.30')
+  assert.equal(s.upload_speed, 1000)
+  assert.equal(s.download_speed, 2000)
+  assert.equal(s.traffic_used, 13)
+  assert.equal(s.traffic_limit, undefined)
+  assert.equal(s.renewal_currency, 'USD')
+  assert.equal(s.renewal_cycle, 'month')
+  assert.equal(s.provider_name, 'CN2 GIA')
+  assert.deepEqual(s.geo_override, { coords: [114.1, 22.3], city: 'Kowloon' })
+  assert.equal(s.daily_traffic[0].total, 7)
+  assert.equal(s.last_seen, undefined)
+})
+
+test("today's traffic is dated by the hub's calendar when expiry tells it", () => {
+  assert.equal(nodeToday({ expires_at: '2027-03-01', expires_in: 90 }), '2026-12-01')
+  assert.equal(nodeToday({ expires_at: '2026-11-30', expires_in: -1 }), '2026-12-01')
+  const local = new Date(2026, 5, 7, 23, 59)
+  assert.equal(nodeToday({ expires_at: null, expires_in: null }, local), '2026-06-07')
+  assert.equal(nodeToday({ expires_at: '2027-03-01' }, local), '2026-06-07')
+})
+
+test('offline nodes drop their latency', () => {
+  const ping = new Map([[3, [{ label: 'x', current_ms: 9, loss_pct: 0, buckets: [] }]]])
+  const payload = toProbePayload([node({ id: 3, online: false, metrics: null })], undefined, DEFAULT_SETTINGS, ping)
+  assert.equal(payload.servers[0].ping, undefined)
+})
+
+test('offline nodes carry last_seen and zero speed; order follows sort then id', () => {
+  const payload = toProbePayload(
+    [node({ id: 2, sort: 1, name: 'B' }), node({ id: 3, sort: 0, name: 'A', online: false, metrics: null })],
+    undefined, DEFAULT_SETTINGS, new Map(),
+  )
+  assert.deepEqual(payload.servers.map((s) => s.name), ['A', 'B'])
+  assert.equal(payload.servers[0].upload_speed, 0)
+  assert.equal(payload.servers[0].last_seen, new Date(1_800_000_000 * 1000).toISOString())
+  assert.equal(payload.title, 'Monitor')
+  assert.equal(payload.history_days, 7)
+})
+
+test('ping rows are re-bucketed onto the UI grid', () => {
+  const now = 1_800_000_000 - (1_800_000_000 % 300) + 10
+  const end = now - (now % 300)
+  const history = {
+    probes: { 7: '上海电信', 9: 'Cloudflare' },
+    loss: { 9: 25 },
+    ping: [
+      { task_id: 7, ts: end - 60, latency: 40 },
+      { task_id: 7, ts: end - 120, latency: 60 },
+      { task_id: 9, ts: end - 60, latency: null },
+      { task_id: 9, ts: end - 360, latency: 5, loss: 0 },
+    ],
+  }
+  const series = buildPingSeries(history, { hours: 1, bucketSec: 300 }, parseLines('cloudflare = 联通'), now)
+  assert.equal(series.length, 2)
+  const [ct, cf] = series
+  assert.equal(ct.label, '上海电信')
+  assert.equal(ct.isp, 'telecom')
+  assert.equal(ct.buckets.length, 12)
+  // Both samples fall into the bucket before the current one.
+  assert.deepEqual(ct.buckets[10], { ms: 50, loss: 0 })
+  assert.equal(ct.current_ms, 40)
+  assert.equal(cf.isp, 'unicom')
+  assert.equal(cf.loss_pct, 25)
+  assert.deepEqual(cf.buckets[10], { ms: 0, loss: 100 })
+})
+
+test('system history maps onto the chart keys', () => {
+  const series = buildSystemSeries({ metrics: [{ ts: 100, cpu: 5, mem_used: 10, disk_used: 20, net_rx: 1, net_tx: 2, tcp: 3, udp: 4 }] }, node())
+  assert.deepEqual(series.cpu_pct, [{ t: 100, value: 5 }])
+  assert.deepEqual(series.mem_total, [{ t: 100, value: 1000 }])
+  assert.deepEqual(series.upload_speed, [{ t: 100, value: 2 }])
+  assert.deepEqual(series.download_speed, [{ t: 100, value: 1 }])
+})
+
+test('ranges and point counts stay within what monitor accepts', () => {
+  assert.deepEqual(rangeSpec('1h'), { hours: 1, bucketSec: 300 })
+  assert.deepEqual(rangeSpec('30d'), { hours: 720, bucketSec: 21600 })
+  assert.equal(pointsFor(rangeSpec('1h')), 60)
+  assert.equal(pointsFor(rangeSpec('30d')), 120)
+  assert.equal(pointsFor({ hours: 24, bucketSec: 30 }), 1440)
+})
+
+test('cdn-cgi/trace parses; an HTML fallback page does not', () => {
+  const v = parseCfTrace('fl=1\nh=x\nip=203.0.113.9\nts=1\ncolo=HKG\nhttp=http/2\nloc=CN\ntls=TLSv1.3\n')
+  assert.equal(v.ip, '203.0.113.9')
+  assert.equal(v.colo, 'HKG')
+  assert.equal(v.country, 'CN')
+  assert.equal(v.http_protocol, 'HTTP/2')
+  assert.equal(parseCfTrace('<!doctype html><html><body>hi</body></html>'), null)
+})
