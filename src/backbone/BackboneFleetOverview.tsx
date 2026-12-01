@@ -668,13 +668,6 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
                 <option key={r.country} value={r.country}>{r.label} ({r.count})</option>
               ))}
             </select>
-            <select value={catFilter} onChange={(e) => setCatFilter(e.target.value as ServerCategoryKey | 'all')} aria-label={t('allCategories')}>
-              <option value="all">{t('allCategories')}</option>
-              <option value="relay">{lang === 'en' ? 'Optimized Relay' : '优化中转'}</option>
-              <option value="residential">{lang === 'en' ? 'Residential ISP' : '原生家宽'}</option>
-              <option value="landing">{lang === 'en' ? 'Landing' : '高速落地'}</option>
-              <option value="infra">{lang === 'en' ? 'Infrastructure' : '核心基建'}</option>
-            </select>
             <select value={sortKey} onChange={(e) => setSortKey(e.target.value as OverviewSort)}>
               <option value="default">{t('sortDefault')}</option>
               <option value="health">{t('sortHealth')}</option>

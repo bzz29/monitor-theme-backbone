@@ -3317,8 +3317,6 @@ export function BackboneGlobe3D({
               <span>
                 在线 <b className="bb-mono">{hoveredMarker.onlineCount}/{hoveredMarker.hub.stations.length}</b> 台
               </span>
-              {hoveredMarker.hub.relayCount > 0 && <span>· {hoveredMarker.hub.relayCount} 中转</span>}
-              {hoveredMarker.hub.landingCount > 0 && <span>· {hoveredMarker.hub.landingCount} 落地</span>}
             </div>
             <div className="aob-hc-flow bb-mono">
               实时吞吐 {formatSpeedCompact(hoveredMarker.hub.stations.reduce((s, x) => s + x.uploadSpeed + x.downloadSpeed, 0))}

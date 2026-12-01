@@ -1222,6 +1222,8 @@ export default function BackboneServerDetail({
     category,
     server.return_routes,
   )
+  // 只按站长在「节点线路」里写的内容（provider_name）推出三网线路，节点名不算
+  const lineProf = server.provider_name ? resolveCarrierProfile(server.provider_name, category, server.return_routes) : null
 
   const memPct = server.mem_total && server.mem_used !== undefined ? (server.mem_used / server.mem_total) * 100 : 0
   const diskPct = server.disk_total && server.disk_used !== undefined ? (server.disk_used / server.disk_total) * 100 : 0
@@ -1233,20 +1235,6 @@ export default function BackboneServerDetail({
   const expiryDays = expiryTs !== undefined ? Math.ceil((expiryTs - Date.now()) / 86400000) : null
   // 后台填的币种原样显示（monitor 没有汇率，不换算成人民币）
   const monthly = monthlyPrice(server)
-
-  const categoryLabels: Record<typeof category, string> = lang === 'en'
-    ? {
-        relay: 'Optimized Relay',
-        residential: 'Residential ISP',
-        landing: 'Business Landing',
-        infra: 'Core Infrastructure',
-      }
-    : {
-        relay: '三网优化 / 专线中转',
-        residential: 'S+ 原生真家宽',
-        landing: '高速商宽落地',
-        infra: '核心基建 / 主控',
-      }
 
   return (
     <div className={`bsd-backdrop ${colorMode === 'light' ? 'bb-light' : ''}`} role="dialog" aria-modal="true" aria-label={server.name || '服务器详情'} onClick={onClose}>
@@ -1266,7 +1254,8 @@ export default function BackboneServerDetail({
                 <span className={`bfo-health-badge bb-mono is-${health.tone}`}>
                   <HeartPulse size={11} /> {health.score}
                 </span>
-                <span className="bsd-role-chip">{categoryLabels[category]}</span>
+                {/* monitor 主题：显示站长设的分组，而不是按名称猜的「中转 / 家宽 / 落地」 */}
+                {server.group && <span className="bsd-role-chip">{server.group}</span>}
               </div>
               <div className="bsd-sub-row bb-mono">
                 <span><Globe size={11} /> {geo.code} · {geo.cityZh} ({geo.city})</span>
@@ -1309,12 +1298,13 @@ export default function BackboneServerDetail({
           </div>
         </header>
 
-        {/* Full 3-Carrier Return Route Banner */}
-        {carrierProf.carriers.length > 0 && (
+        {/* 三网回程路由：monitor 不测回程，只在站长于主题设置「节点线路」里填了这台的线路时，
+            按填写内容显示并注明来源；不再从节点名猜测 */}
+        {lineProf && lineProf.carriers.length > 0 && (
           <div className="bsd-carrier-banner">
-            <span className="bsd-cb-label">三网回程路由</span>
+            <span className="bsd-cb-label">{lang === 'en' ? 'Return routes · set by operator' : '三网回程路由 · 站长标注'}</span>
             <div className="bsd-cb-chips bb-mono">
-              {carrierProf.carriers.map((c) => (
+              {lineProf.carriers.map((c) => (
                 <span
                   key={c.code}
                   className={`bsd-cb-chip ${c.premium ? 'is-premium' : ''}`}
@@ -1385,7 +1375,7 @@ export default function BackboneServerDetail({
                 <MultiIspLatencyChart
                   serverIndex={index}
                   fallbackSeries={server.ping}
-                  isLandingOrRes={category === 'residential' || category === 'landing'}
+                  isLandingOrRes={false}
                 />
               </div>
 

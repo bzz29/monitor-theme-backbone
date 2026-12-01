@@ -91,7 +91,7 @@ const server = createServer((req, res) => {
   if (p === '/api/me') return send(res, 200, { authed: false, github: false, site_name: 'Mock 探针', public_page: true, history_days: 30 })
   if (p === '/api/nodes') return send(res, 200, { nodes: NODES.map(node) })
   if (p === '/api/themes/backbone/config') {
-    return send(res, 200, { node_locations: '伦敦 UK = -0.12,51.5,London', ping_isp: '', visitor_trace: true, color_mode: process.argv.includes('--light') ? 'light' : 'dark' })
+    return send(res, 200, { node_locations: '伦敦 UK = -0.12,51.5,London', node_lines: 'HK-1 香港 CN2 = 电信 CN2 GIA', ping_isp: '', visitor_trace: true, color_mode: process.argv.includes('--light') ? 'light' : 'dark' })
   }
   const m = /^\/api\/nodes\/(\d+)\/metrics$/.exec(p)
   if (m) {

@@ -208,16 +208,8 @@ export function resolveCarrierProfile(
     }
   }
 
-  if (category === 'residential') {
-    return {
-      kind: 'bgp',
-      shortTag: '原生家宽',
-      longTag: realCarriers.length ? realCarriers.map((c) => c.label).join(' · ') : 'S+ 原生住宅宽带落地',
-      strandHexes: [0x34d399],
-      cssAccent: '#34d399',
-      carriers: realCarriers,
-    }
-  }
+  // monitor 主题：「原生家宽」是按节点名猜的分类，不再据此打标签
+  void category
 
   return {
     kind: 'bgp',

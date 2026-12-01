@@ -187,12 +187,9 @@ export function BackboneOrbitRadar({
       return greatCircleKm(s.baseCoords, fleetCenter) < 1800
     }
 
-    const hasExplicitLanding = realStations.some((s) => s.category === 'residential' || s.category === 'landing')
-
+    // monitor 主题：节点分类（落地 / 家宽 / 中转）是按名称猜的，轨道只按实测延迟分。
     for (const s of realStations) {
-      if (s.category === 'residential' || s.category === 'landing') {
-        ring3.push(s)
-      } else if (!hasExplicitLanding && s.pingMs !== undefined && s.pingMs >= 160) {
+      if (s.pingMs !== undefined && s.pingMs >= 160) {
         ring3.push(s)
       } else if (isNearCore(s)) {
         ring1.push(s)
@@ -213,7 +210,7 @@ export function BackboneOrbitRadar({
       if (!cities.length) return fallback
       return cities.slice(0, 3).join(' / ') + (cities.length > 3 ? ' 等' : '')
     }
-    const hasResidential = ring3.some((s) => s.category === 'residential')
+    const hasResidential = false
     const computedLabels = {
       title: graph.chinaCentric ? '全球延迟星环雷达' : '全球节点延迟星环雷达',
       core: graph.chinaCentric ? '接入核心' : '全球骨干核心',
@@ -267,9 +264,7 @@ export function BackboneOrbitRadar({
             ? 0x34d399
             : prof.kind === 'tri-premium'
               ? 0xf0cc82
-              : st.category === 'residential'
-                ? 0x10b981
-                : 0x38bdf8
+              : 0x38bdf8
         const placement: OrbitNodePlacement = {
           station: st,
           ring,
@@ -1159,11 +1154,8 @@ export function BackboneOrbitRadar({
             >
               <span className="rn-flag">{countryFlag(node.station.country)}</span>
               <span className="rn-name">{label}</span>
-              {node.ring !== 3 && node.station.pingMs && node.online && (
+              {node.station.pingMs && node.online && (
                 <em className="bb-mono">{Math.round(node.station.pingMs)}ms</em>
-              )}
-              {node.ring === 3 && (
-                <em className="bb-mono rn-role">{node.station.category === 'residential' ? '家宽' : '落地'}</em>
               )}
             </button>
           )

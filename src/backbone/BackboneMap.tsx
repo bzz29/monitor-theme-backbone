@@ -1261,7 +1261,7 @@ export function BackboneMap({
             ctx.restore()
 
             const dotR = isSel ? 5.2 : isOnRoute ? 4.3 : 3.5
-            const fill = offline ? '#f43f5e' : isOnRoute ? '#f0f9ff' : station.category === 'relay' ? '#38bdf8' : '#34d399'
+            const fill = offline ? '#f43f5e' : isOnRoute ? '#f0f9ff' : '#34d399'
             const nodeHalo = ctx.createRadialGradient(sx, sy, 1, sx, sy, 13)
             nodeHalo.addColorStop(0, offline ? 'rgba(244, 63, 94, 0.5)' : isOnRoute ? 'rgba(56, 189, 248, 0.55)' : 'rgba(52, 211, 153, 0.35)')
             nodeHalo.addColorStop(1, 'rgba(0,0,0,0)')
@@ -1644,9 +1644,8 @@ export function BackboneMap({
     } else if (hit.station) {
       onSelectHub(null)
       onSelectStation(hit.station.id === selectedStationId ? null : hit.station.id)
-    } else if (hit.fiber) {
-      onToggleCut(hit.fiber.id)
     } else {
+      // monitor 主题：没有断缆沙盘，点光缆和点空白一样只清除选择
       onSelectStation(null)
       onSelectHub(null)
     }
@@ -1697,7 +1696,7 @@ export function BackboneMap({
                 <span className="bb-mono">{hoverTooltip.hub.code}</span>
               </div>
               <div className="bb-hover-tip-sub">
-                共 {hoverTooltip.hub.realCount} 台（中转 {hoverTooltip.hub.relayCount} · 落地 {hoverTooltip.hub.landingCount}）
+                共 {hoverTooltip.hub.realCount} 台（在线 {hoverTooltip.hub.onlineCount}）
                 <div className="bb-hover-tip-hint">单击看机群明细 · 双击飞至中心并放大散开</div>
               </div>
             </>
@@ -1725,7 +1724,8 @@ export function BackboneMap({
               <div className="bb-hover-tip-sub bb-mono">
                 {hoverTooltip.fiber.latencyMs.toFixed(1)} ms ({hoverTooltip.fiber.measured ? '实测' : '估算'}) · {hoverTooltip.fiber.distanceKm.toLocaleString()} km · {opticalVelocity(hoverTooltip.fiber.distanceKm, hoverTooltip.fiber.latencyMs).percentC}% c
                 <div className="bb-hover-tip-hint">
-                  {hoverTooltip.isFault ? '点击恢复此光缆段' : '点击模拟剪断此光缆段'}
+                  {/* 海缆名与走向按地理位置推断，只有延迟来自节点实测 */}
+                  线路走向为示意 · {hoverTooltip.fiber.measured ? '延迟为节点实测' : '延迟按距离估算'}
                 </div>
               </div>
             </>

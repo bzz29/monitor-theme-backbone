@@ -73,7 +73,8 @@ import '../mini/mini.css'
 import './backbone.css'
 
 type BackboneViewMode = BackboneProjectionMode | 'topology' | 'radar' | 'overview'
-type FleetCategoryFilter = 'all' | 'relay' | 'residential' | 'landing' | 'offline'
+/** 'all'、'offline'，或 'group:<分组名>'（monitor 面板里给节点设的分组）。 */
+type FleetCategoryFilter = 'all' | 'offline' | `group:${string}`
 type FleetSortKey = 'default' | 'ping' | 'flow' | 'cpu'
 
 const PROJECTION_PREF_KEY = 'jiwo-backbone-projection'
@@ -349,7 +350,11 @@ export default function BackboneApp({
   const animRttMs = useAnimatedNumber(route.rttMs)
   const animDistanceKm = useAnimatedNumber(route.distanceKm)
 
+  // monitor 主题：去掉了本地断缆「沙盘演练」（模拟操作，与监控数据无关）。剪断永远不发生，
+  // cutIds 始终为空；地球 / 平面图上 Shift+点击光缆、各处的剪断按钮都不再起作用或已移除。
+  const SANDBOX_ENABLED = false
   const toggleCut = (id: string) => {
+    if (!SANDBOX_ENABLED) return
     setCutIds((prev) => {
       const next = new Set(prev)
       if (next.has(id)) next.delete(id)
@@ -395,9 +400,7 @@ export default function BackboneApp({
       .filter((s) => {
         const down = !s.online || cutIds.has(s.id)
         if (fleetFilter === 'offline') return down
-        if (fleetFilter === 'relay') return s.category === 'relay'
-        if (fleetFilter === 'residential') return s.category === 'residential'
-        if (fleetFilter === 'landing') return s.category === 'landing' || s.category === 'infra'
+        if (fleetFilter.startsWith('group:')) return s.server?.group === fleetFilter.slice(6)
         return true
       })
       .filter((s) => matchesPowerQuery(s, fleetQuery, cutIds.has(s.id)))
@@ -411,10 +414,19 @@ export default function BackboneApp({
     if (fleetSort === 'cpu') {
       return [...list].sort((a, b) => (b.cpuPct ?? -1) - (a.cpuPct ?? -1))
     }
-    // Default: Relays first, then Residential, then Landing/Infra, offline clearly visible
-    const order: Record<BackboneStation['category'], number> = { relay: 0, residential: 1, landing: 2, infra: 3 }
-    return [...list].sort((a, b) => order[a.category] - order[b.category] || a.code.localeCompare(b.code))
+    // Default: the node order set in the monitor panel
+    return [...list].sort((a, b) => (a.serverIndex ?? 9999) - (b.serverIndex ?? 9999) || a.code.localeCompare(b.code))
   }, [graph.stations, fleetFilter, fleetQuery, fleetSort, cutIds])
+
+  // 分组按节点顺序中第一次出现的先后排列，与 monitor 官方主题一致；没设分组时不显示分组标签
+  const fleetGroups = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const s of graph.stations) {
+      const group = s.virtual ? undefined : s.server?.group
+      if (group) counts.set(group, (counts.get(group) ?? 0) + 1)
+    }
+    return [...counts]
+  }, [graph.stations])
 
   const liveFeedItems = useMemo(() => {
     const items: Array<{ id: string; text: string; tone: 'down' | 'warn' | 'ok' }> = []
@@ -842,7 +854,9 @@ export default function BackboneApp({
               <span><i style={{ background: '#a78bfa' }} />联 9929/10099</span>
               <span><i style={{ background: '#e8c47a' }} />移 CMIN2</span>
               <span><i style={{ background: '#34d399' }} />IEPL 专线</span>
-              <span><i style={{ background: '#f43f5e' }} />离线 / 断缆</span>
+              <span><i style={{ background: '#f43f5e' }} />离线</span>
+              {/* 海缆名与走向按地理位置推断，只有延迟来自节点实测 */}
+              <span className="bb-est-tag" title="海缆名与线路走向按节点地理位置推断，延迟为节点实测">线路走向为示意</span>
             </div>
           )}
 
@@ -875,7 +889,7 @@ export default function BackboneApp({
                       <span className="bb-hero-num is-fault">FAULT</span>
                     </div>
                     <div className="bb-hero-sub is-fault">
-                      当前起终点间全部路径已被切断或离线
+                      当前起终点间的节点离线
                     </div>
                   </>
                 )}
@@ -894,6 +908,7 @@ export default function BackboneApp({
                 >
                   <div className="bb-trace-title">
                     <span>Traceroute</span>
+                    <span className="bb-est-tag" title="逐跳路径按地理位置推断，不是真实 traceroute；延迟为节点实测">示意</span>
                     <span className="bb-count-badge">{route.hops.length} hops</span>
                     {route.faultHops.length > 0 && (
                       <span className="bb-count-badge is-fault">{route.faultHops.length} fault</span>
@@ -940,15 +955,6 @@ export default function BackboneApp({
                         </span>
                         {!hop.measured && <span className="bb-est-tag" title="按地理距离估算">估</span>}
                         <span className="bb-hop-ms bb-mono">{hop.latencyMs.toFixed(1)} ms</span>
-                        <button
-                          type="button"
-                          className="bb-hop-btn"
-                          title="模拟剪断此段光缆，测试自动绕行"
-                          aria-label={`剪断 ${hop.label}`}
-                          onClick={() => toggleCut(hop.fiberId)}
-                        >
-                          <Scissors size={11} />
-                        </button>
                       </div>
                     ))}
                   </div>
@@ -958,7 +964,7 @@ export default function BackboneApp({
           )}
 
           {/* Outage Sandbox Scenarios Popover (opened cleanly from bottom bar) */}
-          {mode !== 'topology' && mode !== 'overview' && scenariosOpen && (
+          {SANDBOX_ENABLED && mode !== 'topology' && mode !== 'overview' && scenariosOpen && (
             <div className="bb-scenarios-popover" role="dialog" aria-label="故障演练沙盘">
               <div className="bb-pop-head">
                 <span>本地断缆沙盘演练（不影响线上）</span>
@@ -1060,22 +1066,20 @@ export default function BackboneApp({
               <input
                 ref={searchInputRef}
                 type="search"
-                placeholder="搜 9929|CN2  -US  家宽  gpt  离线…"
+                placeholder="搜节点名、地区、线路  -US  离线…"
                 value={fleetQuery}
                 onChange={(e) => setFleetQuery(e.target.value)}
               />
               <kbd className="bb-mono">⌘K</kbd>
             </label>
 
-            {/* Category Filter Tabs */}
+            {/* Filter Tabs: 全部 · monitor 分组 · 离线 */}
             <div className="bb-fs-tabs">
               {([
                 ['all', `全部 ${graph.realStationCount}`],
-                ['relay', '三网中转'],
-                ['residential', '原生家宽'],
-                ['landing', '落地'],
+                ...fleetGroups.map(([name, count]) => [`group:${name}`, `${name} ${count}`] as const),
                 ['offline', `离线 ${offlineCount}`],
-              ] as const).map(([key, label]) => (
+              ] as Array<readonly [FleetCategoryFilter, string]>).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
@@ -1167,14 +1171,6 @@ export default function BackboneApp({
                         <span className="bb-fs-speed">{formatSpeedCompact(station.uploadSpeed + station.downloadSpeed)}</span>
                       </div>
                       <div className="bb-fs-row-btns" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          className={isCut ? 'is-restore' : ''}
-                          title={isCut ? '恢复模拟节点' : '模拟切断此节点'}
-                          onClick={() => toggleCut(station.id)}
-                        >
-                          {isCut ? <RotateCcw size={10} /> : <Scissors size={10} />}
-                        </button>
                         {station.serverIndex !== null && (
                           <button type="button" title="打开详情页" onClick={() => openServerDetail(station.serverIndex!)}>
                             <ExternalLink size={10} />
@@ -1187,7 +1183,7 @@ export default function BackboneApp({
               })}
 
               {filteredFleet.length === 0 && (
-                <div className="bb-fs-empty">没有匹配「{fleetQuery}」的节点，试试 `CN2|9929` 或 `家宽`</div>
+                <div className="bb-fs-empty">没有匹配「{fleetQuery}」的节点，试试 `CN2|9929` 或 `-US`</div>
               )}
             </div>
           </aside>
@@ -1253,14 +1249,16 @@ export default function BackboneApp({
               ))}
             </div>
 
-            <button
-              type="button"
-              className={`bb-feed-sandbox-btn ${scenariosOpen || activeScenarioCount > 0 ? 'is-active' : ''}`}
-              onClick={() => setScenariosOpen((v) => !v)}
-            >
-              <ShieldAlert size={12} />
-              <span>沙盘演练{activeScenarioCount > 0 ? ` (${activeScenarioCount})` : ''}</span>
-            </button>
+            {SANDBOX_ENABLED && (
+              <button
+                type="button"
+                className={`bb-feed-sandbox-btn ${scenariosOpen || activeScenarioCount > 0 ? 'is-active' : ''}`}
+                onClick={() => setScenariosOpen((v) => !v)}
+              >
+                <ShieldAlert size={12} />
+                <span>沙盘演练{activeScenarioCount > 0 ? ` (${activeScenarioCount})` : ''}</span>
+              </button>
+            )}
 
             <div className="bb-feed-zoom" role="group" aria-label="缩放控制">
               <button
@@ -1361,7 +1359,7 @@ function VelocitySparkline({ route }: { route: ActiveRouteTelemetry }) {
   return (
     <div className="bb-spark">
       <div className="bb-spark-head">
-        <span>Velocity</span>
+        <span>Velocity <em className="bb-est-tag" title="按两地直线距离和实测延迟推算的光速比，仅作示意">示意</em></span>
         <div className="bb-spark-val bb-mono">
           <strong>{velocityK}k km/s</strong>
           <span>{route.percentC.toFixed(1)}% c</span>
@@ -1492,9 +1490,11 @@ function StationActionCard({
         <button type="button" className={isTo ? 'is-active' : ''} onClick={onSetTo}>
           设为终点
         </button>
-        <button type="button" className={isCut ? 'is-restore' : 'is-danger'} onClick={onToggleCut}>
-          {isCut ? <><RotateCcw size={12} /> 恢复</> : <><Scissors size={12} /> 切断</>}
-        </button>
+        {isCut && (
+          <button type="button" className="is-restore" onClick={onToggleCut}>
+            <RotateCcw size={12} /> 恢复
+          </button>
+        )}
         {station.serverIndex !== null && (
           <button type="button" onClick={() => openServerDetail(station.serverIndex!)}>
             <ExternalLink size={12} /> 详情
@@ -1528,11 +1528,9 @@ function HubClusterCard({
   onToggleCut: (id: string) => void
   onClose: () => void
 }) {
-  const relays = hub.stations.filter((s) => s.category === 'relay')
-  const landings = hub.stations.filter((s) => s.category !== 'relay')
+  // monitor 主题：不再按猜测的「中转 / 落地」分区，一个城市的节点列在一起
   const sections: Array<{ title: string; items: BackboneStation[] }> = [
-    ...(relays.length ? [{ title: `中转入口 · ${relays.length}`, items: relays }] : []),
-    ...(landings.length ? [{ title: `落地与节点 · ${landings.length}`, items: landings }] : []),
+    { title: `节点 · ${hub.stations.length}`, items: hub.stations },
   ]
 
   return (
@@ -1591,7 +1589,7 @@ function HubClusterCard({
                       )}
                       <UnlockMicroBadges unlocks={station.server?.unlocks} compact />
                       <div className="bb-hub-row-meta bb-mono">
-                        <span>{station.pingMs !== undefined ? `${station.pingMs} ms` : '直连/落地'}</span>
+                        <span>{station.pingMs !== undefined ? `${station.pingMs} ms` : '—'}</span>
                         <span>·</span>
                         <span>{formatSpeedCompact(station.uploadSpeed + station.downloadSpeed)}</span>
                         {station.cpuPct !== undefined && <><span>·</span><span>CPU {Math.round(station.cpuPct)}%</span></>}
@@ -1613,14 +1611,6 @@ function HubClusterCard({
                         onClick={() => onSetTo(station.id)}
                       >
                         终
-                      </button>
-                      <button
-                        type="button"
-                        className={`bb-tiny-btn ${isCut ? 'is-restore' : 'is-danger'}`}
-                        title={isCut ? '恢复模拟节点' : '模拟切断此节点'}
-                        onClick={() => onToggleCut(station.id)}
-                      >
-                        {isCut ? <RotateCcw size={11} /> : <Scissors size={11} />}
                       </button>
                       {station.serverIndex !== null && (
                         <button
