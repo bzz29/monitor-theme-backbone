@@ -325,13 +325,19 @@ async function visitorHandler(): Promise<Response> {
   await loadSettings()
   if (!settings.visitor_trace) return text('站长关闭了访客线路', 404)
   try {
+    const started = performance.now()
     const res = await realFetch('/cdn-cgi/trace', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
-    const visitor = res.ok ? parseCfTrace(await res.text()) : null
+    const body = res.ok ? await res.text() : ''
+    // The page shows this as the HTTP round trip to the site's Cloudflare edge.
+    // Timed here, around the trace alone: the UI otherwise times the whole
+    // lookup, which the first time includes downloading the carrier table.
+    const httpRtt = Math.max(1, Math.round(performance.now() - started))
+    const visitor = parseCfTrace(body)
     if (!visitor) return text('站点未经 Cloudflare 代理，无法识别访客线路', 503)
     // The trace has no ASN. Name the carrier from the built-in table of Chinese
     // carriers' ranges, in this browser; an address outside them stays unnamed.
     const carrier = typeof visitor.ip === 'string' ? await lookupCarrier(visitor.ip) : null
-    return json(carrier ? { ...visitor, asn: carrier.asn, isp: carrier.isp } : visitor)
+    return json({ ...visitor, http_rtt_ms: httpRtt, ...(carrier ? { asn: carrier.asn, isp: carrier.isp } : {}) })
   } catch {
     return text('无法获取访客信息', 503)
   }
