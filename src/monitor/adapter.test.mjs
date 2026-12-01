@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { expiryTimestamp, monthlyPrice } from '../renewal.ts'
 import { addMoney, formatTotals, money } from '../money.ts'
+import { formatBytes, trafficBase } from '../traffic-units.ts'
 import {
-  buildPingSeries, buildSystemSeries, mergeSettings, nodeToday, parseCfTrace, parseLines, parseLocation,
+  buildPingSeries, buildSystemSeries, dailyFromHistory, dailyQuery, mergeSettings, nodeToday, parseCfTrace, sumDaily, parseLines, parseLocation,
   pointsFor, rangeSpec, renewalCycle, toProbePayload, DEFAULT_SETTINGS,
 } from './adapter.ts'
 
@@ -93,6 +94,49 @@ test('money stays in the currency the panel set, totalled per currency', () => {
   assert.equal(money(30, 'CNY', 0), '¥30')
   // A hub before 1.3.1 could hold a code Intl rejects.
   assert.equal(money(1.5, '$$', 2), '$$ 1.50')
+})
+
+test('monitor-only fields reach the UI: traffic unit, virtualisation, swap, processes, group', () => {
+  const s = toProbePayload([node({ traffic_base: 1000, group: ' 亚太 ', metrics: { ...node().metrics, swap_used: 5, swap_total: 10, procs: 90 } })], undefined, DEFAULT_SETTINGS, new Map()).servers[0]
+  assert.equal(s.traffic_base, 1000)
+  assert.equal(s.virt, 'kvm')
+  assert.equal(s.swap_used, 5)
+  assert.equal(s.swap_total, 10)
+  assert.equal(s.procs, 90)
+  assert.equal(s.group, '亚太')
+  assert.equal(toProbePayload([node({ group: '' })], undefined, DEFAULT_SETTINGS, new Map()).servers[0].group, undefined)
+  assert.equal(toProbePayload([node()], undefined, DEFAULT_SETTINGS, new Map()).servers[0].traffic_base, 1024)
+})
+
+test('traffic is written in the provider unit', () => {
+  assert.equal(formatBytes(1e12, 1000), '1.00 TB')
+  assert.equal(formatBytes(1e12, 1024), '931 GB')
+  assert.equal(formatBytes(0), '0 B')
+  assert.equal(trafficBase({ traffic_base: 1000 }), 1000)
+  assert.equal(trafficBase({}), 1024)
+})
+
+test('daily traffic is rebuilt from rate history, by local calendar day', () => {
+  const at = (y, m, d, h) => Math.floor(new Date(y, m - 1, d, h).getTime() / 1000)
+  const days = dailyFromHistory({
+    step: 3600,
+    metrics: [
+      { ts: at(2026, 11, 30, 22), net_rx: 1000, net_tx: 500, minutes: 60 },
+      { ts: at(2026, 11, 30, 23), net_rx: 1000, net_tx: 500 }, // no minutes: the whole step
+      { ts: at(2026, 12, 1, 0), net_rx: 2000, net_tx: 0, minutes: 30 }, // the bucket in progress
+    ],
+  })
+  assert.deepEqual(days, [
+    { date: '2026-11-30', uplink: 500 * 7200, downlink: 1000 * 7200, total: 1500 * 7200 },
+    { date: '2026-12-01', uplink: 0, downlink: 2000 * 1800, total: 2000 * 1800 },
+  ])
+  assert.deepEqual(sumDaily([days, days.slice(1)]).map((r) => r.total), [1500 * 7200, 2 * 2000 * 1800])
+  // From local midnight: whole hours of today (10 h 15 min → 10, the hub aligns the
+  // window's start down to the hour, landing on midnight) plus whole days, hourly.
+  const morning = new Date(2026, 11, 1, 10, 15)
+  assert.equal(dailyQuery(7, morning), `hours=${6 * 24 + 10}&points=${6 * 24 + 10}&series=metrics`)
+  assert.equal(dailyQuery(30, morning), `hours=${29 * 24 + 10}&points=${29 * 24 + 10}&series=metrics`)
+  assert.equal(dailyQuery(1, new Date(2026, 11, 1, 0, 20)), 'hours=1&points=1&series=metrics')
 })
 
 test('parseLines reads "key = value" lines case-insensitively', () => {

@@ -24,6 +24,8 @@ import type { ForwardChainData, ProbePayload, ProbeServer } from '../types'
 import { computeMonthlyTrafficCost, computeRemainingValue, formatMoney } from '../value'
 import { CYCLE_LABELS, expiryTimestamp, isPermanent, monthlyPrice, renewalPrice, upcomingExpiries } from '../renewal'
 import { addMoney, formatTotals, money, scaleMoney, type MoneyTotals } from '../money'
+import { formatBytes, trafficBase } from '../traffic-units'
+import { useDailyTraffic } from '../monitor/use-daily'
 import { averageLatency, percentage, resourcePercentage, serverHealth } from '../server-health'
 import { classifyServer, type ServerCategoryKey } from '../server-categories'
 import { ProviderLogo } from '../ProviderLogo'
@@ -43,17 +45,8 @@ interface BackboneFleetOverviewProps {
   initialTab?: FleetOverviewTab
 }
 
-function fmtBytes(n?: number): string {
-  if (n === undefined || !Number.isFinite(n) || n <= 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let v = n
-  let u = 0
-  while (v >= 1024 && u < units.length - 1) {
-    v /= 1024
-    u++
-  }
-  return `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${units[u]}`
-}
+// monitor：单台节点的流量按它服务商的进制（traffic_base）显示，见 traffic-units.ts
+const fmtBytes = formatBytes
 
 function fmtUptime(sec?: number, en = false): string {
   if (!sec || sec <= 0) return '—'
@@ -109,16 +102,29 @@ function MiniConnSparkline({ tcp, udp }: { tcp?: (number | null)[]; udp?: (numbe
   )
 }
 
+/**
+ * 全集群每日流量：monitor 只公开当天的计数，打开这个标签页时按每台节点的历史网速推算最近
+ * 30 天并相加（/api/daily），推算结果到达前先显示实时数据里已有的天数。
+ */
+function FleetDailyTraffic({ fallback }: { fallback: Array<{ date: string; uplink: number; downlink: number; total: number }> }) {
+  const rebuilt = useDailyTraffic('all')
+  return <DailyTrafficBars rows={rebuilt ?? fallback} estimated={!!rebuilt} />
+}
+
 /** Stacked Uplink + Downlink Daily Traffic Bar Chart (shared by Fleet Traffic tab & Detail drawer). */
 export function DailyTrafficBars({
   rows,
   title,
   estimated,
+  base = 1024,
 }: {
   rows: Array<{ date: string; uplink: number; downlink: number; total: number }>
   title?: string
   estimated?: boolean
+  /** One node's provider unit (traffic_base); fleet totals stay in 1024s. */
+  base?: 1000 | 1024
 }) {
+  const fmtBytes = (n?: number) => formatBytes(n, base)
   const { t } = useBackboneUi()
   const [windowSize, setWindowSize] = useState<'7d' | '30d'>('7d')
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
@@ -403,6 +409,13 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
   const [tab, setTab] = useState<FleetOverviewTab>(initialTab)
   const [query, setQuery] = useState('')
   const [regionFilter, setRegionFilter] = useState('')
+  const [groupFilter, setGroupFilter] = useState('')
+  // 分组按节点顺序中第一次出现的先后排列，与 monitor 官方主题的分组标签一致
+  const groups = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const s of servers) if (s.group) counts.set(s.group, (counts.get(s.group) ?? 0) + 1)
+    return [...counts].map(([name, count]) => ({ name, count }))
+  }, [servers])
   const [catFilter, setCatFilter] = useState<ServerCategoryKey | 'all'>('all')
   const [sortKey, setSortKey] = useState<OverviewSort>('default')
   const [layout, setLayout] = useState<'cards' | 'table'>('cards')
@@ -509,10 +522,11 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = enriched.filter((e) => {
+      if (groupFilter && e.server.group !== groupFilter) return false
       if (regionFilter && e.geo.country !== regionFilter) return false
       if (catFilter !== 'all' && e.category !== catFilter) return false
       if (q) {
-        const hay = `${e.server.name || ''} ${e.geo.city} ${e.geo.cityZh} ${e.geo.country} ${e.server.provider_name || ''} ${e.carrier.shortTag}`.toLowerCase()
+        const hay = `${e.server.name || ''} ${e.server.group || ''} ${e.geo.city} ${e.geo.cityZh} ${e.geo.country} ${e.server.provider_name || ''} ${e.carrier.shortTag}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -525,7 +539,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
       if (sortKey === 'cost') return (b.monthly?.value ?? -1) - (a.monthly?.value ?? -1)
       return a.index - b.index
     })
-  }, [enriched, query, regionFilter, catFilter, sortKey])
+  }, [enriched, query, groupFilter, regionFilter, catFilter, sortKey])
 
   const labelFor = (item: (typeof enriched)[number]) => {
     const raw = item.server.name || `Node ${item.index + 1}`
@@ -572,10 +586,11 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
 
         <div className="bfo-kpi">
           <div className="bfo-kpi-label"><Wallet size={13} /> {t('kpiCost')}</div>
-          <div className="bfo-kpi-val bb-mono">
+          {/* 多币种合计换行显示，不截断（monitor 主题） */}
+          <div className={`bfo-kpi-val bb-mono is-money ${summary.totalMonthly.size > 1 ? 'is-multi' : ''}`}>
             <strong>{formatTotals(summary.totalMonthly) ? `${formatTotals(summary.totalMonthly)}/m` : '—'}</strong>
           </div>
-          <div className="bfo-kpi-sub bb-mono">
+          <div className="bfo-kpi-sub bb-mono is-money">
             {formatTotals(summary.totalRemaining) ? `${t('remainingValue')} ${formatTotals(summary.totalRemaining)}` : t('noBillingData')}
           </div>
         </div>
@@ -605,7 +620,10 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
               ['insights', <Flame size={13} key="i" />, t('tabInsights'), null],
               ['forward', <Network size={13} key="f" />, t('tabForward'), forward.length],
             ] as Array<[FleetOverviewTab, React.ReactNode, string, number | null]>
-          ).map(([key, icon, label, badge]) => (
+          )
+            // monitor 没有转发链：没有数据时不显示「转发链监控」
+            .filter(([key]) => key !== 'forward' || forward.length > 0)
+            .map(([key, icon, label, badge]) => (
             <button
               key={key}
               type="button"
@@ -635,6 +653,15 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
                 placeholder={t('searchPlaceholder')}
               />
             </label>
+            {/* monitor 面板里给节点设的分组；站长没设分组时不显示 */}
+            {groups.length > 0 && (
+              <select value={groupFilter} onChange={(e) => setGroupFilter(e.target.value)} aria-label={lang === 'en' ? 'All groups' : '全部分组'}>
+                <option value="">{lang === 'en' ? 'All groups' : '全部分组'}</option>
+                {groups.map((g) => (
+                  <option key={g.name} value={g.name}>{g.name} ({g.count})</option>
+                ))}
+              </select>
+            )}
             <select value={regionFilter} onChange={(e) => setRegionFilter(e.target.value)} aria-label={t('allRegions')}>
               <option value="">{t('allRegions')}</option>
               {regions.map((r) => (
@@ -714,8 +741,8 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
 
                     <footer className="bfo-nc-foot bb-mono">
                       <span>
-                        {fmtBytes(item.trafficUsed)}
-                        {server.traffic_limit ? ` / ${fmtBytes(server.traffic_limit)} (${Math.round(quotaPct)}%)` : ''}
+                        {fmtBytes(item.trafficUsed, trafficBase(server))}
+                        {server.traffic_limit ? ` / ${fmtBytes(server.traffic_limit, trafficBase(server))} (${Math.round(quotaPct)}%)` : ''}
                       </span>
                       <span className="bfo-nc-billing">
                         {isPermanent(server)
@@ -761,7 +788,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
                       <td>↑ {formatSpeed(item.server.upload_speed ?? 0)} · ↓ {formatSpeed(item.server.download_speed ?? 0)}</td>
                       <td>{item.latency !== undefined ? `${item.latency} ms` : '—'}</td>
                       <td>
-                        {fmtBytes(item.trafficUsed)}
+                        {fmtBytes(item.trafficUsed, trafficBase(item.server))}
                         {item.server.traffic_limit ? ` (${Math.round(item.quotaPct)}%)` : ''}
                       </td>
                       <td>
@@ -786,7 +813,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
         <div className="bfo-section">
           <div className="bfo-panel">
             <h3 className="bfo-panel-title"><BarChart3 size={14} /> {t('dailyTrafficTitle')}</h3>
-            <DailyTrafficBars rows={summary.fleetDaily} />
+            <FleetDailyTraffic fallback={summary.fleetDaily} />
           </div>
 
           <div className="bfo-two-col">
@@ -803,7 +830,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
                       <span className="bfo-rr-bar">
                         <i style={{ width: `${Math.min(100, e.quotaPct)}%`, background: e.quotaPct >= 90 ? '#f43f5e' : e.quotaPct >= 75 ? '#f59e0b' : '#38bdf8' }} />
                       </span>
-                      <span className="bfo-rr-val">{e.quotaPct.toFixed(1)}% ({fmtBytes(e.trafficUsed)})</span>
+                      <span className="bfo-rr-val">{e.quotaPct.toFixed(1)}% ({fmtBytes(e.trafficUsed, trafficBase(e.server))})</span>
                     </button>
                   ))}
               </div>

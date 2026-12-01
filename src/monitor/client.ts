@@ -5,8 +5,8 @@
 // UI's requests locally. Nothing here leaves the hub's origin.
 import type { ProbePayload, ProbePingSeries } from '../types'
 import {
-  buildPingSeries, buildSystemSeries, mergeSettings, orderNodes, parseCfTrace, parseLines,
-  pointsFor, rangeSpec, toProbePayload, DEFAULT_SETTINGS,
+  buildPingSeries, buildSystemSeries, dailyFromHistory, dailyQuery, mergeSettings, orderNodes, parseCfTrace, parseLines,
+  pointsFor, rangeSpec, sumDaily, toProbePayload, DEFAULT_SETTINGS, type DailyRow,
 } from './adapter'
 import type { MonitorHistory, MonitorMe, MonitorNode, ThemeSettings } from './types'
 import { lookupCarrier } from './carrier-lookup'
@@ -317,6 +317,47 @@ async function seriesHandler(url: URL, signal?: AbortSignal): Promise<Response> 
   }
 }
 
+// Daily traffic rebuilt from history (see adapter `dailyFromHistory`), per node
+// or summed over the fleet. Built when a chart asks and kept for ten minutes:
+// the fleet sum is one history request per node, queued like the rest.
+const DAILY_TTL_MS = 10 * 60 * 1000
+const dailyCache = new Map<string, { at: number; rows: DailyRow[] }>()
+
+async function nodeDaily(node: MonitorNode, days: number, signal?: AbortSignal): Promise<DailyRow[]> {
+  const key = `${node.id}:${days}`
+  const hit = dailyCache.get(key)
+  if (hit && Date.now() - hit.at < DAILY_TTL_MS) return hit.rows
+  const rows = dailyFromHistory(await fetchHistory(`/api/nodes/${node.id}/metrics?${dailyQuery(days)}`, true, signal))
+  dailyCache.set(key, { at: Date.now(), rows })
+  return rows
+}
+
+async function dailyHandler(url: URL, signal?: AbortSignal): Promise<Response> {
+  const days = Math.min(30, Math.max(1, Number.parseInt(url.searchParams.get('days') || '30', 10) || 30))
+  const server = url.searchParams.get('server')
+  try {
+    const list = orderNodes(nodes ?? (await refreshNodes()))
+    if (server === null || server === 'all') {
+      const lists: DailyRow[][] = []
+      for (const node of list) {
+        try {
+          lists.push(await nodeDaily(node, days, signal))
+        } catch (cause) {
+          if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+          // One node's history failing leaves the rest of the fleet's sum standing.
+        }
+      }
+      return json({ success: true, estimated: true, rows: sumDaily(lists) })
+    }
+    const node = list[Math.max(0, Number.parseInt(server, 10) || 0)]
+    if (!node) return json({ success: false, rows: [] })
+    return json({ success: true, estimated: true, rows: await nodeDaily(node, days, signal) })
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause
+    return failed(cause)
+  }
+}
+
 /**
  * The visitor's own address and Cloudflare PoP, from the same-origin
  * /cdn-cgi/trace Cloudflare serves on every proxied site. Without Cloudflare in
@@ -357,6 +398,7 @@ async function themeConfigHandler(): Promise<Response> {
 const handlers: Record<string, (url: URL, signal?: AbortSignal) => Promise<Response>> = {
   '/api/probe': probeHandler,
   '/api/series': seriesHandler,
+  '/api/daily': dailyHandler,
   '/api/visitor': visitorHandler,
   '/api/theme-config': themeConfigHandler,
   '/api/forward': async () => json({ chains: [] }),

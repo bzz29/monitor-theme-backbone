@@ -111,6 +111,14 @@ export interface ProbeServer {
   provider_logo?: string
   telecom_paid_peer?: boolean
   return_routes?: ProbeReturnRoute[]
+  /** monitor 主题：服务商 1 GB 按 1000 还是 1024 字节算（hub 的 traffic_base）；这台的流量按它显示。 */
+  traffic_base?: 1000 | 1024
+  /** monitor 主题：虚拟化类型（kvm、lxc…，none 为物理机）、Swap、进程数、分组。 */
+  virt?: string
+  swap_used?: number
+  swap_total?: number
+  procs?: number
+  group?: string
   /** monitor 主题：hub 按商家时区算的剩余天数（当天到期为 0，已过期为负），到期相关的天数都以它为准。 */
   expires_in_days?: number
   /** monitor 主题：站长在主题设置里填的经纬度（lon, lat），优先于按名称 / 国家推断的位置。 */

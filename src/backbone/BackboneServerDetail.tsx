@@ -33,6 +33,8 @@ import { ProviderLogo } from '../ProviderLogo'
 import { computeMonthlyTrafficCost, computeRemainingValue, formatMoney } from '../value'
 import { CYCLE_LABELS, expiryTimestamp, isPermanent, monthlyPrice } from '../renewal'
 import { money } from '../money'
+import { formatBytes, trafficBase } from '../traffic-units'
+import { useDailyTraffic } from '../monitor/use-daily'
 import { serverHealth } from '../server-health'
 import { connectionTrendRows, systemTrendRows, type SystemSeries } from '../mini/mini-trends'
 import { DailyTrafficBars } from './BackboneFleetOverview'
@@ -951,6 +953,30 @@ function UnlockMatrix({ unlocks }: { unlocks?: ProbeUnlock[] }) {
   )
 }
 
+/**
+ * 每日上下行流量。monitor 只公开当天的计数，所以按历史网速推算最近 30 天（/api/daily，
+ * 见 src/monitor/client.ts），推算结果到达前先显示实时数据里已有的天数。
+ */
+function NodeDailyTraffic({ index, server, title, lang }: { index: number; server: ProbeServer; title: string; lang: 'zh' | 'en' }) {
+  const rebuilt = useDailyTraffic(index)
+  const rows = rebuilt ?? server.daily_traffic ?? []
+  if (rows.length === 0) return null
+  return (
+    <div className="bsd-panel">
+      <div className="bsd-panel-head">
+        <div className="bsd-panel-title">
+          <BarChart3 size={14} />
+          <h3>{title}</h3>
+        </div>
+        <span className="bsd-panel-sub bb-mono">
+          {rows.length} {lang === 'en' ? 'days' : '天'}
+        </span>
+      </div>
+      <DailyTrafficBars rows={rows} estimated={!!rebuilt || server.daily_traffic_estimated} base={trafficBase(server)} />
+    </div>
+  )
+}
+
 /** Interactive System Load & TCP/UDP Connections History Chart powered by `/api/series?metric=system` */
 function SystemLoadHistoryChart({ serverIndex, lang }: { serverIndex: number; lang: 'zh' | 'en' }) {
   const t = makeTranslator(lang)
@@ -1338,8 +1364,8 @@ export default function BackboneServerDetail({
             <RadialGauge
               label="周期流量"
               pct={trafficPct}
-              primary={fmtBytes(trafficUsed)}
-              secondary={server.traffic_limit ? `配额 ${fmtBytes(server.traffic_limit)}` : '无配额限制'}
+              primary={formatBytes(trafficUsed, trafficBase(server))}
+              secondary={server.traffic_limit ? `配额 ${formatBytes(server.traffic_limit, trafficBase(server))}` : '无配额限制'}
               accent="#e8c47a"
               icon={<Activity size={12} />}
             />
@@ -1374,20 +1400,7 @@ export default function BackboneServerDetail({
                 <SystemLoadHistoryChart serverIndex={index} lang={lang} />
               </div>
 
-              {server.daily_traffic && server.daily_traffic.length > 0 && (
-                <div className="bsd-panel">
-                  <div className="bsd-panel-head">
-                    <div className="bsd-panel-title">
-                      <BarChart3 size={14} />
-                      <h3>{t('dailyTrafficCardTitle')}</h3>
-                    </div>
-                    <span className="bsd-panel-sub bb-mono">
-                      {server.daily_traffic.length} {lang === 'en' ? 'days' : '天'}
-                    </span>
-                  </div>
-                  <DailyTrafficBars rows={server.daily_traffic} estimated={server.daily_traffic_estimated} />
-                </div>
-              )}
+              <NodeDailyTraffic index={index} server={server} title={t('dailyTrafficCardTitle')} lang={lang} />
             </div>
 
             <div className="bsd-side-stack">
@@ -1411,9 +1424,22 @@ export default function BackboneServerDetail({
                     <dt>{lang === 'en' ? 'Kernel / Arch' : '内核 / 架构'}</dt>
                     <dd>{server.kernel ? `${server.kernel} · ${server.arch || 'x86_64'}` : (server.arch || '—')}</dd>
                   </div>
+                  {/* monitor agent 上报的虚拟化类型、Swap 与进程数 */}
+                  {server.virt && (
+                    <div>
+                      <dt>{lang === 'en' ? 'Virtualization' : '虚拟化'}</dt>
+                      <dd>{server.virt === 'none' ? (lang === 'en' ? 'Bare metal' : '物理机') : server.virt.toUpperCase()}</dd>
+                    </div>
+                  )}
+                  {server.swap_total !== undefined && (
+                    <div>
+                      <dt>Swap</dt>
+                      <dd>{server.swap_total > 0 ? `${formatBytes(server.swap_used ?? 0)} / ${formatBytes(server.swap_total)}` : (lang === 'en' ? 'None' : '未启用')}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>{lang === 'en' ? 'Connections' : '活跃连接'}</dt>
-                    <dd>TCP {server.tcp_connections ?? 0} · UDP {server.udp_connections ?? 0}</dd>
+                    <dd>TCP {server.tcp_connections ?? 0} · UDP {server.udp_connections ?? 0}{server.procs !== undefined ? ` · ${server.procs} ${lang === 'en' ? 'procs' : '进程'}` : ''}</dd>
                   </div>
                   <div>
                     <dt>{lang === 'en' ? 'Throughput' : '实时吞吐'}</dt>
@@ -1484,6 +1510,8 @@ export default function BackboneServerDetail({
                 </div>
               )}
 
+              {/* monitor 没有转发链：没有任何转发链数据时整块不显示，免得每台都写「独立节点」 */}
+              {(forward?.length ?? 0) > 0 && (
               <div className="bsd-panel">
                 <div className="bsd-panel-head">
                   <div className="bsd-panel-title">
@@ -1506,10 +1534,12 @@ export default function BackboneServerDetail({
                   <div className="bsd-empty-inline">{lang === 'en' ? 'Standalone node' : '独立节点，暂未挂载到主控转发链'}</div>
                 )}
               </div>
+              )}
             </div>
           </section>
 
-          {/* Row 3: Full AI & Streaming Unlock Matrix */}
+          {/* Row 3: Full AI & Streaming Unlock Matrix — monitor 不做解锁检测，没有数据时不显示 */}
+          {(server.unlocks?.length ?? 0) > 0 && (
           <section className="bsd-panel">
             <div className="bsd-panel-head">
               <div className="bsd-panel-title">
@@ -1520,6 +1550,7 @@ export default function BackboneServerDetail({
             </div>
             <UnlockMatrix unlocks={server.unlocks} />
           </section>
+          )}
         </div>
       </div>
     </div>

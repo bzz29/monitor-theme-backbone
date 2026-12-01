@@ -83,6 +83,8 @@ export type MonitorMetricPoint = {
   tcp?: number
   udp?: number
   procs?: number
+  /** Minutes in this point that hold data; the newest point holds only those elapsed. */
+  minutes?: number
 }
 
 export type MonitorPingPoint = {

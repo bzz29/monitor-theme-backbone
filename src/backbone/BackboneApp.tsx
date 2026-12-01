@@ -151,7 +151,11 @@ export default function BackboneApp({
   const graph = useMemo(() => buildBackboneGraph(data), [data])
   const searchInputRef = useRef<HTMLInputElement>(null)
 
-  const [mode, setMode] = useState<BackboneViewMode>(readProjectionPref)
+  const [rawMode, setMode] = useState<BackboneViewMode>(readProjectionPref)
+  // 链路星图按转发链（入口 → 中转 → 落地）构建；monitor 没有转发链数据，那里画出的线路
+  // 和延迟都是推测，没有数据时不提供这个视图（记住的选择或 ?view=topology 都回到 3D）。
+  const topologyAvailable = (data.forward?.length ?? 0) > 0
+  const mode: BackboneViewMode = rawMode === 'topology' && !topologyAvailable ? '3d' : rawMode
   const [overviewTab, setOverviewTab] = useState<FleetOverviewTab>('nodes')
   const [lang, setLangState] = useState<BackboneLang>(readBackboneLang)
   const [colorMode, setColorModeState] = useState<BackboneColorMode>(readBackboneColorMode)
@@ -478,10 +482,12 @@ export default function BackboneApp({
               <MapIcon size={12} />
               <span>{t('view2d')}</span>
             </button>
-            <button type="button" className={mode === 'topology' ? 'is-active' : ''} onClick={() => handleModeChange('topology')}>
-              <Network size={12} />
-              <span>{t('viewTopology')}</span>
-            </button>
+            {topologyAvailable && (
+              <button type="button" className={mode === 'topology' ? 'is-active' : ''} onClick={() => handleModeChange('topology')}>
+                <Network size={12} />
+                <span>{t('viewTopology')}</span>
+              </button>
+            )}
             <button type="button" className={mode === 'overview' ? 'is-active' : ''} onClick={() => handleModeChange('overview')}>
               <LayoutGrid size={12} />
               <span>{t('viewOverview')}</span>
@@ -491,14 +497,17 @@ export default function BackboneApp({
 
         {/* Center Live Mission Telemetry Strip (Commander style) */}
         <div className="bb-ops-center bb-mono">
-          <span className={`bb-ops-status ${cutIds.size > 0 || error ? 'is-sandbox' : ''}`}>
+          {/* ALL NOMINAL 原本只表示「没有沙盘断缆」；有节点离线时如实提示 */}
+          <span className={`bb-ops-status ${cutIds.size > 0 || error || offlineCount > 0 ? 'is-sandbox' : ''}`}>
             {error
               ? 'RECONNECTING'
               : fromSnapshot
                 ? 'SNAPSHOT CACHE'
                 : cutIds.size > 0
                   ? `SANDBOX · ${cutIds.size} CUT`
-                  : 'ALL NOMINAL'}
+                  : offlineCount > 0
+                    ? `${offlineCount} OFFLINE`
+                    : 'ALL NOMINAL'}
           </span>
           <span className="bb-ops-div">·</span>
           <span>
@@ -1306,10 +1315,17 @@ export default function BackboneApp({
           <Radio size={16} />
           <span>{t('viewRadar')}</span>
         </button>
-        <button type="button" className={mode === 'topology' ? 'is-active' : ''} onClick={() => handleModeChange('topology')}>
-          <Network size={16} />
-          <span>{t('viewTopology')}</span>
-        </button>
+        {topologyAvailable ? (
+          <button type="button" className={mode === 'topology' ? 'is-active' : ''} onClick={() => handleModeChange('topology')}>
+            <Network size={16} />
+            <span>{t('viewTopology')}</span>
+          </button>
+        ) : (
+          <button type="button" className={mode === '2d' ? 'is-active' : ''} onClick={() => handleModeChange('2d')}>
+            <MapIcon size={16} />
+            <span>{t('view2d')}</span>
+          </button>
+        )}
       </nav>
     </div>
     </BackboneUiContext.Provider>

@@ -190,6 +190,7 @@ export function toProbeServer(node: MonitorNode, ctx: ServerContext, now = Date.
     traffic_used_down: monthDown,
     traffic_limit: num(node.traffic_limit) || undefined,
     traffic_stats_mode: trafficStatsMode(node.traffic_mode),
+    traffic_base: node.traffic_base === 1000 ? 1000 : 1024,
     period_start: node.month_start || undefined,
     cumulative_up: num(node.total_tx) ?? num(m?.total_tx),
     cumulative_down: num(node.total_rx) ?? num(m?.total_rx),
@@ -206,6 +207,11 @@ export function toProbeServer(node: MonitorNode, ctx: ServerContext, now = Date.
     os: node.os || undefined,
     kernel: node.kernel || undefined,
     arch: node.arch || undefined,
+    virt: node.virt || undefined,
+    swap_used: num(m?.swap_used),
+    swap_total: num(m?.swap_total) ?? num(node.swap_total),
+    procs: num(m?.procs),
+    group: node.group?.trim() || undefined,
     tcp_connections: num(m?.tcp),
     udp_connections: num(m?.udp),
     expires_at: node.expires_at || undefined,
@@ -372,6 +378,68 @@ export function buildSystemSeries(history: MonitorHistory, node?: MonitorNode): 
     push('udp_connections', p.udp)
   }
   return series
+}
+
+// ===== Daily traffic =====
+
+export type DailyRow = { date: string; uplink: number; downlink: number; total: number }
+
+/**
+ * Daily traffic rebuilt from history. monitor publishes only today's counters,
+ * but each history point carries the mean rx/tx rate over the minutes it holds,
+ * so rate × those minutes is that point's traffic. Points are summed into the
+ * browser's calendar days, oldest first. An estimate: a mean of reports, not
+ * the interface counters.
+ */
+export function dailyFromHistory(history: MonitorHistory): DailyRow[] {
+  const step = history.step && history.step > 0 ? history.step : 3600
+  const byDate = new Map<string, DailyRow>()
+  for (const p of history.metrics || []) {
+    if (!Number.isFinite(p.ts)) continue
+    const seconds = (typeof p.minutes === 'number' && p.minutes >= 0 ? p.minutes * 60 : step)
+    const down = (num(p.net_rx) ?? 0) * seconds
+    const up = (num(p.net_tx) ?? 0) * seconds
+    const date = localDate(new Date(p.ts * 1000))
+    const row = byDate.get(date) ?? { date, uplink: 0, downlink: 0, total: 0 }
+    row.uplink += up
+    row.downlink += down
+    row.total += up + down
+    byDate.set(date, row)
+  }
+  return [...byDate.values()]
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((r) => ({ date: r.date, uplink: Math.round(r.uplink), downlink: Math.round(r.downlink), total: Math.round(r.total) }))
+}
+
+/** Several nodes' days added together, by date. */
+export function sumDaily(lists: DailyRow[][]): DailyRow[] {
+  const byDate = new Map<string, DailyRow>()
+  for (const rows of lists) {
+    for (const r of rows) {
+      const acc = byDate.get(r.date) ?? { date: r.date, uplink: 0, downlink: 0, total: 0 }
+      acc.uplink += r.uplink
+      acc.downlink += r.downlink
+      acc.total += r.total
+      byDate.set(r.date, acc)
+    }
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/**
+ * Today so far plus the `days - 1` whole days before it, from local midnight,
+ * so no day at the start of the window is cut short. One point per hour: the
+ * hub's step is then an hour on both its minute and hour tiers, and its window
+ * opens on an hour boundary.
+ */
+export function dailyQuery(days: number, now = new Date()): string {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  // Whole hours since midnight, rounded down: the hub opens the window at
+  // now − hours aligned down to the hour, which is then midnight itself.
+  // Rounded up, it would reach into the hour before midnight.
+  const today = Math.floor((now.getTime() - midnight) / 3_600_000)
+  const hours = Math.max(1, (Math.max(1, Math.round(days)) - 1) * 24 + today)
+  return `hours=${hours}&points=${Math.min(1440, hours)}&series=metrics`
 }
 
 // ===== Visitor =====

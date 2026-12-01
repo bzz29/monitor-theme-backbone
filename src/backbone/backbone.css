@@ -6192,6 +6192,15 @@ html.theme-backbone .mini-detail {
 .bfo-kpi-val.is-warn { color: #fbbf24; }
 .bfo-kpi-val.is-down { color: #fb7185; }
 
+/* monitor 主题：按币种分列的金额合计（如「HK$80 · US$30 · ¥3/m」）在窄屏上换行，而不是被截成省略号 */
+.bfo-kpi-val.is-money,
+.bfo-kpi-sub.is-money {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.bfo-kpi-val.is-money.is-multi { font-size: 15px; line-height: 1.3; }
+
 .bfo-kpi-sub {
   min-width: 0;
   max-width: 100%;

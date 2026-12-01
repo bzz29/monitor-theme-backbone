@@ -30,7 +30,8 @@ function node(n) {
   const online = n.id !== 7
   const cpu = 8 + 30 * rand(n.id * 7 + Math.floor(t / 2))
   return {
-    id: n.id, name: n.name, sort: n.id, public: true, online, country: n.country, group: '',
+    id: n.id, name: n.name, sort: n.id, public: true, online, country: n.country,
+    group: ['US', 'DE', 'GB'].includes(n.country) ? '欧美' : '亚太',
     last_seen: Math.floor(Date.now() / 1000) - (online ? 1 : 7200), last_seen_ago: online ? 1 : 7200,
     metrics: online ? {
       uptime: 86400 * n.id + Math.floor(t), cpu, load: [cpu / 50, cpu / 60, cpu / 70],
@@ -38,11 +39,12 @@ function node(n) {
       disk_total: 40 * 2 ** 30, disk_used: 12 * 2 ** 30, net_rx: 2e5 + 4e6 * rand(t + n.id), net_tx: 1e5 + 2e6 * rand(t * 3 + n.id),
       total_rx: 9e11, total_tx: 5e11, month_rx: 1.2e11, month_tx: 0.8e11, tcp: 40 + n.id * 3, udp: 5, procs: 120,
     } : null,
-    os: 'Debian GNU/Linux 12', kernel: '6.1.0-28-amd64', arch: 'x86_64', virt: 'kvm', cpu_name: 'AMD EPYC 7763', cpu_cores: 2,
+    os: 'Debian GNU/Linux 12', kernel: '6.1.0-28-amd64', arch: 'x86_64', virt: n.id === 2 ? 'none' : n.id === 5 ? 'lxc' : 'kvm', cpu_name: 'AMD EPYC 7763', cpu_cores: 2,
     mem_total: 2 * 2 ** 30, swap_total: 0, disk_total: 40 * 2 ** 30, agent_version: '1.0.0',
     // Mixed currencies, as an operator billed by providers in several countries has.
     price: n.id === 8 ? 30 : n.id === 3 ? 80 : 5 + n.id, currency: n.id === 8 ? 'CNY' : n.id === 3 ? 'HKD' : 'USD', billing_cycle: n.id % 2 ? 'monthly' : 'yearly', expires_at: '2027-03-01', expires_in: 90,
-    traffic_limit: 1e12, traffic_base: 1024, traffic_mode: 'both', traffic_reset_day: 1,
+    // LA's provider counts in thousands: its 1 TB quota should read "1.00 TB".
+    traffic_limit: 1e12, traffic_base: n.id === 4 ? 1000 : 1024, traffic_mode: 'both', traffic_reset_day: 1,
     total_rx: 9e11, total_tx: 5e11, month_rx: 1.2e11, month_tx: 0.8e11, month_used: 2e11, month_start: '2026-12-01',
     day_rx: 4e9, day_tx: 2e9,
   }
