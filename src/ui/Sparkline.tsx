@@ -1,13 +1,11 @@
 // The last hour of one probe as a small line: gaps where nothing answered, a
 // red tick under each slot that lost packets. The vertical scale never shrinks
 // below a few ms, so a steady 180 ms line stays flat instead of magnifying noise.
-import { useId } from 'react'
 import { DOWN_CSS } from '../monitor/latency-palette'
 
 type Bucket = { ms: number; loss: number }
 
 export function Sparkline({ buckets, color, height = 22, className = '' }: { buckets: Bucket[]; color: string; height?: number; className?: string }) {
-  const gid = useId().replace(/:/g, '')
   const n = buckets.length
   const answered = buckets.filter((b) => b.ms > 0).map((b) => b.ms)
   const W = 100
@@ -53,14 +51,8 @@ export function Sparkline({ buckets, color, height = 22, className = '' }: { buc
   const lossW = W / n
   return (
     <svg className={`mt-spark ${className}`} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id={`sg${gid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity="0.32" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={area} fill={`url(#sg${gid})`} />
-      <path d={line} fill="none" stroke={color} strokeWidth="1.4" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <path d={area} fill={color} fillOpacity="0.18" />
+      <path d={line} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       {buckets.map((b, i) =>
         b.loss > 0 ? (
           <rect key={i} x={x(i) - lossW / 2} y={H - 2} width={lossW * 0.8} height="2" fill={DOWN_CSS} opacity={Math.min(1, 0.35 + b.loss / 50)} />

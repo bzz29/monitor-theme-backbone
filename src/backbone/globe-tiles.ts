@@ -34,7 +34,8 @@ export function tileOverlayUrlForStyle(style: GlobeMapStyle, z: number, x: numbe
   if (style === 'dark') {
     return `${ESRI_BASE}/Canvas/World_Dark_Gray_Reference/MapServer/tile/${z}/${y}/${x}`
   }
-  if (style === 'satellite' && z >= 4) {
+  // Past level 16 the places layer is mostly shop / POI labels that turn close-ups into noise
+  if (style === 'satellite' && z >= 4 && z <= 16) {
     return `${ESRI_BASE}/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`
   }
   return null
@@ -46,8 +47,8 @@ export function tileOverlayUrlForStyle(style: GlobeMapStyle, z: number, x: numbe
  */
 export function desiredDetailTileZoom(cameraZoom: number): number {
   const z = Math.max(0.75, Number.isFinite(cameraZoom) ? cameraZoom : 1.18)
-  // Up to level 16 (~600 m tiles) so the imagery stays sharp at the 1600× close-up
-  return Math.max(3, Math.min(16, Math.round(Math.log2(Math.pow(z, 1.04) * 14.4))))
+  // Up to level 18 (~150 m tiles) so the imagery stays sharp at the 6400× close-up
+  return Math.max(3, Math.min(18, Math.round(Math.log2(Math.pow(z, 1.04) * 14.4))))
 }
 
 export function mercatorYToLatDeg(normY: number): number {
@@ -391,6 +392,28 @@ function createPolarCapMaterial(
   })
 }
 
+/** A mostly flat light-grey tile: Esri's "Map data not yet available" placeholder rather than imagery. */
+function looksLikePlaceholderTile(img: HTMLImageElement): boolean {
+  const c = document.createElement('canvas')
+  c.width = 32
+  c.height = 32
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return false
+  ctx.drawImage(img, 0, 0, 32, 32)
+  let d: Uint8ClampedArray
+  try {
+    d = ctx.getImageData(0, 0, 32, 32).data
+  } catch {
+    return false
+  }
+  let grey = 0
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], g = d[i + 1], b = d[i + 2]
+    if (Math.max(r, g, b) - Math.min(r, g, b) <= 8 && r >= 170 && r <= 240) grey++
+  }
+  return grey / (d.length / 4) > 0.85
+}
+
 /**
  * Esri's World_Boundaries_and_Places draws borders, including maritime ones such as the Hong Kong –
  * Shenzhen line across Deep Bay, as a wide translucent stroke in one colour (179,163,145 at ~50 %).
@@ -572,6 +595,12 @@ export class GlobeTileManager {
     baseImg.onload = () => {
       this.loading.delete(key)
       if (this.disposed || style !== this.style) return
+      // Where Esri has no imagery that deep it serves a grey "Map data not yet available" tile:
+      // treat it as missing so the coarser tile underneath stays visible.
+      if (style === 'satellite' && z >= 14 && looksLikePlaceholderTile(baseImg)) {
+        this.failed.set(key, performance.now())
+        return
+      }
 
       let tex: THREE.Texture
       if (overlayUrl) {

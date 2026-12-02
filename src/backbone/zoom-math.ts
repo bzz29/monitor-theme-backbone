@@ -1,7 +1,7 @@
 export const BACKBONE_ZOOM_MIN = 0.75
 export const BACKBONE_ZOOM_MAX = 3.4
-/** 1600× puts the camera ~9 km up (a ~7 × 12 km view: a district); the original stopped at 24× (~610 km). */
-export const BACKBONE_3D_ZOOM_MAX = 1600
+/** 6400× puts the camera ~2.3 km up (a ~1.7 × 3 km view: a few blocks); the original stopped at 24× (~610 km). */
+export const BACKBONE_3D_ZOOM_MAX = 6400
 export const BACKBONE_2D_ZOOM_MAX = 4.8
 
 const GLOBE_RADIUS = 100
@@ -32,7 +32,7 @@ export function globeDistanceForZoom(zoom: number): number {
  */
 export function overlayHeight(h: number, zoom: number): number {
   const altitude = GLOBE_ALTITUDE_AT_1X / Math.max(BACKBONE_ZOOM_MIN, Number.isFinite(zoom) ? zoom : 1)
-  return Math.min(h, Math.max(0.004, altitude * 0.04))
+  return Math.min(h, Math.max(0.0006, altitude * 0.04))
 }
 
 /**

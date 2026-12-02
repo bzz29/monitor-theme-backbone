@@ -529,25 +529,27 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
               value: String(summary.onlineCount),
               unit: `/ ${servers.length}`,
               sub: offline > 0 ? (en ? `${offline} offline` : `${offline} 台离线`) : en ? 'All online' : '全部在线',
-              tone: offline > 0 ? 'hot' : 'ok',
+              color: offline > 0 ? 'pink' : 'green',
             },
             {
               label: en ? 'Traffic this cycle' : '本期流量',
               value: traffic[0] ?? '—',
               unit: traffic[1],
+              color: 'yellow',
               sub: summary.fleetDaily.length > 0 ? `${en ? 'Today' : '今日'} ${fmtBytes(summary.fleetDaily[summary.fleetDaily.length - 1]?.total)}` : undefined,
             },
             {
               label: en ? 'Monthly cost' : '月均成本',
               value: monthly || '—',
               small: summary.totalMonthly.size > 1,
+              color: 'violet',
               sub: remaining ? `${t('remainingValue')} ${remaining}` : t('noBillingData'),
             },
             {
               label: en ? 'Due ≤ 14 days' : '14 天内到期',
               value: String(summary.dueSoon.length),
               unit: en ? '' : '台',
-              tone: summary.dueSoon.length > 0 ? 'warn' : '',
+              color: summary.dueSoon.length > 0 ? 'amber' : 'plain',
               sub: due
                 ? `${privacyMode ? 'Node' : due.name.slice(0, 12)} · ${due.days <= 0 ? t('expired') : `${due.days}${t('daysLeft')}`}`
                 : en ? 'Nothing due' : '暂无临期节点',

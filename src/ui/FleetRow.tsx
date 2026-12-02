@@ -4,7 +4,7 @@
 import { ExternalLink } from 'lucide-react'
 import type { BackboneStation } from '../backbone/backbone-model'
 import { formatSpeedCompact } from '../backbone/backbone-model'
-import { latencyCss } from '../monitor/latency-palette'
+import { latencyCss, latencyInk } from '../monitor/latency-palette'
 import { pickLatencyRows } from './LatencyStrip'
 import { Sparkline } from './Sparkline'
 import { flagOf, levelOf, pct, secondsSince, shortDuration } from './format'
@@ -65,22 +65,25 @@ export function FleetRow({
       ) : rows.length > 0 ? (
         <div className="mt-fleet-lat">
           {rows.map((r) => {
+            // A solid block in the latency colour, with the ink that reads on it
             const color = latencyCss(r.current_ms)
+            const ink = latencyInk(r.current_ms)
             return (
               <div
                 className="mt-fleet-cell"
+                style={{ background: color, color: ink }}
                 key={r.key || r.label}
                 title={`${r.label} ${r.current_ms > 0 ? `${r.current_ms} ms` : '无响应'} · 最近一小时丢包 ${r.loss_pct}%`}
               >
                 <div className="mt-fleet-cell-head">
                   <em>{carrierLabel(r.label, r.isp)}</em>
-                  <b className="mt-num" style={{ color }}>
+                  <b className="mt-num">
                     {r.current_ms > 0 ? Math.round(r.current_ms) : '—'}
                     {r.current_ms > 0 && <small>ms</small>}
                   </b>
                   {r.loss_pct >= 1 && <i className="mt-num">{Math.round(r.loss_pct)}%</i>}
                 </div>
-                <Sparkline buckets={r.buckets} color={color} height={20} />
+                <Sparkline buckets={r.buckets} color={ink} height={20} />
               </div>
             )
           })}

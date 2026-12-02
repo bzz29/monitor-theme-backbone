@@ -46,23 +46,19 @@ function ThroughputChart({ history }: { history: Sample[] }) {
   const x0 = x(0).toFixed(1)
   return (
     <svg className="mt-hero-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="mt-hero-rx" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--mt-rx)" stopOpacity="0.34" />
-          <stop offset="1" stopColor="var(--mt-rx)" stopOpacity="0" />
-        </linearGradient>
-      </defs>
       {[0.25, 0.5, 0.75].map((f) => (
         <line key={f} className="mt-hero-grid" x1="0" x2={W} y1={(H * f).toFixed(1)} y2={(H * f).toFixed(1)} />
       ))}
-      <path d={`${down}L${W} ${H}L${x0} ${H}Z`} fill="url(#mt-hero-rx)" />
-      <path d={down} fill="none" stroke="var(--mt-rx)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-      <path d={path('up')} fill="none" stroke="var(--mt-tx)" strokeWidth="1.3" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+      <path d={`${down}L${W} ${H}L${x0} ${H}Z`} fill="var(--mt-rx)" fillOpacity="0.2" />
+      <path d={down} fill="none" stroke="var(--mt-rx)" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
+      <path d={path('up')} fill="none" stroke="var(--mt-tx)" strokeWidth="2" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
     </svg>
   )
 }
 
-export type HeroStat = { label: string; value: string; unit?: string; sub?: string; tone?: '' | 'warn' | 'hot' | 'ok'; small?: boolean }
+/** A flat colour tile; plain is the page surface. */
+export type HeroColor = 'green' | 'yellow' | 'violet' | 'pink' | 'amber' | 'plain'
+export type HeroStat = { label: string; value: string; unit?: string; sub?: string; color?: HeroColor; small?: boolean }
 
 export function FleetHero({
   down,
@@ -121,7 +117,7 @@ export function FleetHero({
       <div className="mt-hero-side">
         <div className="mt-stats">
           {stats.map((s) => (
-            <div className={`mt-stat ${s.tone ? `is-${s.tone}` : ''} ${s.small ? 'is-small' : ''}`} key={s.label}>
+            <div className={`mt-stat is-${s.color ?? 'plain'} ${s.small ? 'is-small' : ''}`} key={s.label}>
               <em>{s.label}</em>
               <div className="mt-stat-val">
                 <strong className="mt-display">{s.value}</strong>

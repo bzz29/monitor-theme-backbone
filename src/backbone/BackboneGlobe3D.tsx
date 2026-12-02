@@ -2384,7 +2384,7 @@ export function BackboneGlobe3D({
       const dist = globeDistanceForZoom(c.zoom)
       camera.position.copy(latLonToVec3(c.lon, c.lat, dist))
       // Close in the camera is only a few units above the ground: pull the near plane in with it
-      const nearPlane = Math.min(0.25, Math.max(0.01, (dist - GLOBE_RADIUS) * 0.25))
+      const nearPlane = Math.min(0.25, Math.max(0.001, (dist - GLOBE_RADIUS) * 0.25))
       if (Math.abs(camera.near - nearPlane) > nearPlane * 0.05) {
         camera.near = nearPlane
         camera.updateProjectionMatrix()
