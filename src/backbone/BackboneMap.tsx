@@ -990,10 +990,14 @@ export function BackboneMap({
           if (!allFlow && !focus) return // 光束开关关掉时只画鼠标所指节点的线
           const dim = hasFocusLink && !focus
           const rgb = hexToRgbTriplet(link.css)
-          // Hairline for the course, then packets with short trails moving along it
+          // A thin bright thread in a soft halo, then pulses with short trails moving along it
+          const body = focus ? 0.95 : dim ? 0.14 : link.online ? 0.75 : 0.6
           if (!link.online) ctx.setLineDash([4, 4])
-          ctx.strokeStyle = `rgba(${rgb}, ${(focus ? 0.6 : dim ? 0.08 : 0.28).toFixed(3)})`
-          ctx.lineWidth = focus ? 1.4 : 1
+          ctx.strokeStyle = `rgba(${rgb}, ${(body * 0.16).toFixed(3)})`
+          ctx.lineWidth = focus ? 6 : 4.5
+          strokeFannedStrand(ctx, pts, 0)
+          ctx.strokeStyle = `rgba(${rgb}, ${body.toFixed(3)})`
+          ctx.lineWidth = focus ? 1.8 : 1.3
           strokeFannedStrand(ctx, pts, 0)
           ctx.setLineDash([])
           if (!link.online || dim) return

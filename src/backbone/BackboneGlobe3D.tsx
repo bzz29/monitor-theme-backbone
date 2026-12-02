@@ -51,6 +51,7 @@ import {
 import { buildRouteNetwork, composeRoutePath, sampleNetworkEdge, type LonLat } from './route-network'
 import { buildFlowSystem, updateFlowSystem, type FlowRouteSpec, type FlowSystem } from './link-flow'
 import { buildProbeLinks, probeTargets, type ProbeTarget } from '../monitor/probe-links'
+import { buildGlowLine } from '../monitor/glow-line'
 import { latencyCss } from '../monitor/latency-palette'
 import { pickLatencyRows } from '../ui/LatencyStrip'
 import { greatCircleKm } from './backbone-model'
@@ -1241,70 +1242,39 @@ export function BackboneGlobe3D({
     if (MONITOR_LINKS) {
       // monitor 主题：每条线 = 一台节点到一个延迟探测目标（如上海电信）的实测延迟，从目标所在城市
       // 连到节点，按这条探测的最新延迟上色（src/monitor/latency-palette.ts）。monitor 不测节点之间的
-      // 路线，所以不画海缆走向、不做节点互联。线是抬离地面的大圆弧，粒子数量随节点吞吐，延迟越低流得越快。
-      // 画法沿用原版的「流量粒子」：每条线是一串带拖尾的光点，下面一条极细的发丝线标出走向。
-      // 弧线贴地、起落平缓（峰高约为跨度的 9%），近看也落在节点和探测点上。
+      // 路线，所以不画海缆走向、不做节点互联。
+      // 每条线是一根屏幕上宽度恒定的发光细线（src/monitor/glow-line.ts），光脉冲从探测点流向节点，
+      // 放大缩小都是连续清晰的一条线。弧线贴地、起落平缓（峰高约为跨度的 9%），近看也落在节点和探测点上。
       flowRef.current = null
       const links = buildProbeLinks(g.stations, pickLatencyRows)
       const focusStations = new Set<string>()
       if (hovSid) focusStations.add(hovSid)
       if (focusHubCode) for (const s of g.hubMap.get(focusHubCode)?.stations ?? []) focusStations.add(s.id)
       const hasFocusLink = links.some((l) => focusStations.has(l.stationId))
-      const flowScale = 1 / Math.pow(Math.max(1, camStateRef.current.targetZoom), 0.7)
-      const specs: FlowRouteSpec[] = []
-      const tint = new THREE.Color()
-      links.forEach((link) => {
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
+      links.forEach((link, i) => {
         const focus = focusStations.has(link.stationId)
         // 顶栏的光束开关关掉时，只画鼠标所指节点的线
         if (!allFlow && !focus) return
         const pts = buildProbeArc(link.from, link.to)
         if (!pts) return // the node sits in the probe's own city
         const dim = hasFocusLink && !focus
-        const st = g.stationMap.get(link.stationId)
-        const mbps = st ? ((st.uploadSpeed + st.downloadSpeed) * 8) / 1_000_000 : 0
-
-        // Hairline: faint at the probe end, brighter where it lands on the node
-        const colors = new Float32Array(pts.length * 4)
-        tint.setHex(link.hex)
-        const peak = (focus ? 0.75 : dim ? 0.07 : link.online ? 0.38 : 0.26) * lensArcOpacityScale
-        pts.forEach((_, k) => {
-          const t = k / (pts.length - 1)
-          colors.set([tint.r, tint.g, tint.b, peak * (0.3 + 0.7 * t)], k * 4)
+        // A continuous thread of constant on-screen width with light pulses running
+        // probe → node; lower latency runs faster. A timed-out probe is a dashed red line.
+        const { mesh, material } = buildGlowLine(pts, {
+          color: link.online ? link.hex : 0xf43f5e,
+          opacity: (focus ? 1 : dim ? 0.16 : link.online ? 0.9 : 0.7) * lensArcOpacityScale,
+          width: focus ? 11 : 8,
+          spacing: 26,
+          speed: link.online ? 9 + 15 * Math.max(0, 1 - link.ms / 300) : 0,
+          phase: (i * 0.618) % 1,
+          dashed: !link.online,
+          pixelRatio,
         })
-        const hairGeo = new THREE.BufferGeometry().setFromPoints(pts)
-        hairGeo.setAttribute('color', new THREE.BufferAttribute(colors, 4))
-        const hair = new THREE.Line(hairGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }))
-        hair.renderOrder = 4
-        group.add(hair)
-
-        let len = 0
-        for (let k = 1; k < pts.length; k++) len += pts[k].distanceTo(pts[k - 1])
-        const seed = `${link.id}`
-        if (!link.online) {
-          // A timed-out probe stalls: a few slow red packets
-          specs.push({ pts, count: Math.max(3, Math.round(len / 9)), colors: [0xf43f5e], alpha: (dim ? 0.25 : 0.8) * lensArcOpacityScale, speed: 1.4, reverseFrac: 0, spread: 0.05, size: 2.6, seed })
-          return
-        }
-        // Density follows the node's throughput; speed follows latency (lower = faster)
-        const density = 0.55 + Math.min(1.1, Math.sqrt(mbps) * 0.12)
-        specs.push({
-          pts,
-          count: Math.max(4, Math.min(120, Math.round(len * density * (focus ? 1.6 : 1)))),
-          colors: [link.hex],
-          trainSize: 3,
-          alpha: (focus ? 1 : dim ? 0.22 : 0.9) * lensArcOpacityScale,
-          speed: 5 + 13 * Math.max(0, 1 - link.ms / 300),
-          reverseFrac: 0.35,
-          spread: 0.35 * flowScale,
-          size: focus ? 3.2 : 2.6,
-          seed,
-        })
+        mesh.renderOrder = focus ? 7 : 5
+        shaderMats.push(material)
+        group.add(mesh)
       })
-      const sys = buildFlowSystem(specs, Math.min(window.devicePixelRatio || 1, 2))
-      if (sys) {
-        group.add(sys.points)
-        flowRef.current = sys
-      }
     } else {
     // 0. QUIET CONTEXT — real-world subsea systems as faint monochrome hairlines.
     //    Context only: it must never compete with the fleet's own links.
@@ -2389,6 +2359,8 @@ export function BackboneGlobe3D({
       for (const mat of shaderMatsRef.current) {
         mat.uniforms.uTime.value = sec
         if (mat.uniforms.uZoom) mat.uniforms.uZoom.value = c.zoom
+        // Screen-space lines need the drawing buffer size to keep their pixel width
+        if (mat.uniforms.uResolution) renderer.getDrawingBufferSize(mat.uniforms.uResolution.value)
       }
       if (clsMarkersRef.current.length > 0) {
         const clsScale = 1 / Math.pow(Math.max(1, c.zoom), 0.65)
