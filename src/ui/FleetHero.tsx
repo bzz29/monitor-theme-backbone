@@ -233,8 +233,8 @@ export function FleetHero({
           </div>
           <p className="mt-band-key">
             {en
-              ? 'Each ring is a carrier probe: colour = latency class, length = share answered in the last hour'
-              : '每一圈是一个运营商探测：颜色为延迟等级，长度为最近一小时的应答比例'}
+              ? 'Three cores per node, one per carrier probe: colour = latency class, red arc = packet loss in the last hour'
+              : '每台节点三根纤芯，上为电信、右下联通、左下移动：颜色为延迟等级，红色弧线为最近一小时的丢包率'}
           </p>
         </div>
       </section>

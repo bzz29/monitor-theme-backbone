@@ -61,7 +61,7 @@ export function NodeCardHeader({ server, index, en = false, actions }: { server:
         series={server.ping}
         online={!!server.online}
         size={60}
-        title={en ? 'Cable cross-section: one core per carrier probe' : '光缆截面：每一圈是一个运营商探测，颜色为延迟等级，长度为最近一小时的应答比例'}
+        title={en ? 'Cable cross-section: one core per carrier probe (top, lower right, lower left); colour = latency class, red arc = packet loss' : '光缆截面：上为电信、右下联通、左下移动；颜色为延迟等级，红色弧线为最近一小时的丢包率'}
       />
       {actions && <div className="mt-card-actions">{actions}</div>}
     </header>
