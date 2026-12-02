@@ -50,7 +50,7 @@ import {
   createCartographicCableMaterial,
 } from './globe-beams'
 import { buildRouteNetwork, composeRoutePath, sampleNetworkEdge, type LonLat } from './route-network'
-import { buildFlowSystem, updateFlowSystem, type FlowRouteSpec, type FlowSystem } from './link-flow'
+import { buildFlowSystem, flowTimeScale, updateFlowSystem, type FlowRouteSpec, type FlowSystem } from './link-flow'
 import { buildProbeLinks, probeTargets, type ProbeTarget } from '../monitor/probe-links'
 import { buildGlowLine } from '../monitor/glow-line'
 import { routeLatencyHex } from '../monitor/route-color'
@@ -1510,7 +1510,9 @@ export function BackboneGlobe3D({
           color: routeHex,
           opacity: (focusTrack ? 1 : dim ? 0.22 : 0.72) * lensArcOpacityScale,
           width: focusTrack ? 9 : 7,
-          spacing: v.isFault ? 3 : 1e6, speed: 0, phase: 0, dashed: v.isFault, fade: false, pixelRatio,
+          spacing: v.isFault ? 3 : 1e6, speed: 0, phase: (v.idx * 0.37) % 1, dashed: v.isFault, fade: false, pixelRatio,
+          // Close in the particles thin out; these pulses keep the line visibly moving at any zoom
+          flow: { spacing: 48, rate: 0.6, gain: focusTrack ? 1 : dim ? 0.35 : 0.9 },
         })
         casing.mesh.renderOrder = 4
         track.mesh.renderOrder = 5
@@ -1534,7 +1536,10 @@ export function BackboneGlobe3D({
         const efficiency = Math.min(1.25, Math.max(0.45, (percentC || 60) / 60))
         specs.push({
           pts,
-          count: v.isActive ? 540 : v.isHov ? 180 : Math.round(40 + Math.min(110, Math.sqrt(mbps) * 14)),
+          count: Math.round(
+            (v.isActive ? 540 : v.isHov ? 180 : 40 + Math.min(110, Math.sqrt(mbps) * 14)) *
+              Math.min(2, Math.sqrt(Math.max(1, zoomNow / 2))),
+          ),
           colors,
           lanes: triLanes ? carrierHexes.length : 1,
           trainSize: v.isActive ? 5 : 4,
@@ -2332,6 +2337,9 @@ export function BackboneGlobe3D({
 
     let raf = 0
     let lastMarkerSync = 0
+    // Flow clock for the route particles: slows as you zoom in (see flowTimeScale)
+    let flowClock = 0
+    let lastFlowSec = -1
     const tmpVec = new THREE.Vector3()
     const camDir = new THREE.Vector3()
 
@@ -2375,6 +2383,12 @@ export function BackboneGlobe3D({
 
       const dist = globeDistanceForZoom(c.zoom)
       camera.position.copy(latLonToVec3(c.lon, c.lat, dist))
+      // Close in the camera is only a few units above the ground: pull the near plane in with it
+      const nearPlane = Math.min(0.25, Math.max(0.01, (dist - GLOBE_RADIUS) * 0.25))
+      if (Math.abs(camera.near - nearPlane) > nearPlane * 0.05) {
+        camera.near = nearPlane
+        camera.updateProjectionMatrix()
+      }
 
       const effectiveTilt = c.tilt * Math.max(0, 1 - Math.max(0, c.zoom - 1.35) / 0.72)
       if (effectiveTilt > 0.01) {
@@ -2385,7 +2399,7 @@ export function BackboneGlobe3D({
       }
 
       // Stream & fade multi-LOD real map tiles matching the current camera view & zoom level
-      tileMgr.update(camera, c.zoom, now, (container.clientWidth || 1280) * (container.clientHeight || 760))
+      tileMgr.update(camera, c.zoom, now, container.clientWidth || 1280, container.clientHeight || 760)
       atmoMat.uniforms.uFade.value = THREE.MathUtils.clamp((dist - 116) / 24, 0, 1)
 
       // Advance GLSL flowing light-beam shader time + zoom-consistent GIS cable widths + CLS dots at 60fps
@@ -2406,7 +2420,9 @@ export function BackboneGlobe3D({
       }
 
       // Advance live-bandwidth particle starstream smoothly along each great-circle arch
-      if (flowRef.current) updateFlowSystem(flowRef.current, sec, c.zoom)
+      flowClock += (lastFlowSec < 0 ? 0 : Math.min(0.1, Math.max(0, sec - lastFlowSec))) * flowTimeScale(c.zoom)
+      lastFlowSec = sec
+      if (flowRef.current) updateFlowSystem(flowRef.current, flowClock, c.zoom)
 
       const pStream = particleStreamRef.current
       if (pStream) {

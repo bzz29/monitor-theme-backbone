@@ -242,9 +242,22 @@ function sampleRoute(route: FlowRoute, s: number, lat: number, out: Float32Array
   out[o + 2] = pos[a + 2] + (pos[b + 2] - pos[a + 2]) * f + side[a + 2] * l
 }
 
+/**
+ * monitor 主题：放大后按同样的「地面速度」走，粒子在屏幕上会快到看不见、拖尾也散成远隔的点。
+ * 时间和拖尾间距按这个系数随放大倍数缩小，屏幕上的速度和拖尾长度大致不变（1.5× 以内为 1，与原版相同）。
+ */
+export function flowTimeScale(zoom: number): number {
+  return 1 / Math.pow(Math.max(1, zoom / 1.5), 0.9)
+}
+
+/**
+ * @param timeSec the flow clock: real seconds slowed by flowTimeScale and accumulated by the caller,
+ *   so positions stay continuous across rebuilds and zoom changes.
+ */
 export function updateFlowSystem(sys: FlowSystem, timeSec: number, zoom: number): void {
   const arr = sys.posAttr.array as Float32Array
-  const { routes, pRoute, pOffset, pSpeed, pLat, trail, trailGap } = sys
+  const { routes, pRoute, pOffset, pSpeed, pLat, trail } = sys
+  const trailGap = sys.trailGap * flowTimeScale(zoom)
   const count = pRoute.length
   for (let i = 0; i < count; i++) {
     const route = routes[pRoute[i]]

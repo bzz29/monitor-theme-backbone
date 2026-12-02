@@ -21,6 +21,12 @@ export type GlowLineOptions = {
   pixelRatio: number
   /** Fade from faint at the start to full at the end (default); false for an even line */
   fade?: boolean
+  /**
+   * Pulses that keep about the same gap and speed on screen at any zoom (their spacing halves with
+   * each doubling of zoom). They fade in from 2× to 8×, where the route particles get too sparse to read.
+   * spacing: world units between pulses at 1×; rate: pulses passing a point per second.
+   */
+  flow?: { spacing: number; rate: number; gain: number }
 }
 
 const vertexShader = /* glsl */ `
@@ -28,11 +34,13 @@ const vertexShader = /* glsl */ `
   attribute vec3 aNext;
   attribute float aSide;
   attribute float aT;
+  attribute float aDist;
   uniform vec2 uResolution;
   uniform float uWidth;
   uniform float uPixelRatio;
   varying float vSide;
   varying float vT;
+  varying float vDist;
 
   vec2 toScreen(vec4 c) { return c.xy / c.w * 0.5 * uResolution; }
 
@@ -49,6 +57,7 @@ const vertexShader = /* glsl */ `
     gl_Position = cur;
     vSide = aSide;
     vT = aT;
+    vDist = aDist;
   }
 `
 
@@ -61,8 +70,13 @@ const fragmentShader = /* glsl */ `
   uniform float uPhase;
   uniform float uDashed;
   uniform float uFade;
+  uniform float uZoom;
+  uniform float uFlowGain;
+  uniform float uFlowSpacing;
+  uniform float uFlowRate;
   varying float vSide;
   varying float vT;
+  varying float vDist;
 
   void main() {
     float d = abs(vSide);
@@ -77,6 +91,12 @@ const fragmentShader = /* glsl */ `
       // Sawtooth along the line: brightest at each pulse's head, fading behind it
       float ph = fract(vT * uPulses - uTime * uRate + uPhase);
       pulse = pow(ph, 9.0) * (1.0 - smoothstep(0.985, 1.0, ph));
+      if (uFlowGain > 0.0) {
+        float lvl = exp2(floor(log2(max(uZoom, 1.0))));
+        float fp = fract(vDist * lvl / uFlowSpacing - uTime * uFlowRate + uPhase);
+        float flow = pow(fp, 6.0) * (1.0 - smoothstep(0.96, 1.0, fp));
+        pulse = max(pulse, flow * uFlowGain * smoothstep(2.0, 8.0, uZoom));
+      }
     }
     float alpha = body * (core * 0.8 + halo * 0.28) + uOpacity * pulse * (core + halo * 0.9);
     vec3 col = mix(uColor, vec3(1.0), pulse * core * 0.6);
@@ -92,6 +112,7 @@ export function buildGlowLine(points: THREE.Vector3[], opts: GlowLineOptions): {
   const next = new Float32Array(n * 2 * 3)
   const side = new Float32Array(n * 2)
   const tAttr = new Float32Array(n * 2)
+  const dAttr = new Float32Array(n * 2)
   const cum = new Float32Array(n)
   for (let i = 1; i < n; i++) cum[i] = cum[i - 1] + points[i].distanceTo(points[i - 1])
   const len = cum[n - 1] || 1
@@ -106,6 +127,7 @@ export function buildGlowLine(points: THREE.Vector3[], opts: GlowLineOptions): {
       next.set([pn.x, pn.y, pn.z], v * 3)
       side[v] = s === 0 ? -1 : 1
       tAttr[v] = cum[i] / len
+      dAttr[v] = cum[i]
     }
   }
   const index: number[] = []
@@ -119,6 +141,7 @@ export function buildGlowLine(points: THREE.Vector3[], opts: GlowLineOptions): {
   geo.setAttribute('aNext', new THREE.BufferAttribute(next, 3))
   geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1))
   geo.setAttribute('aT', new THREE.BufferAttribute(tAttr, 1))
+  geo.setAttribute('aDist', new THREE.BufferAttribute(dAttr, 1))
   geo.setIndex(index)
 
   // Whole pulses along the line, spaced about `spacing` apart; the rate keeps
@@ -135,6 +158,10 @@ export function buildGlowLine(points: THREE.Vector3[], opts: GlowLineOptions): {
       uPhase: { value: opts.phase },
       uDashed: { value: opts.dashed ? 1 : 0 },
       uFade: { value: opts.fade === false ? 0 : 1 },
+      uZoom: { value: 1 },
+      uFlowGain: { value: opts.flow?.gain ?? 0 },
+      uFlowSpacing: { value: opts.flow?.spacing ?? 48 },
+      uFlowRate: { value: opts.flow?.rate ?? 0 },
       uWidth: { value: opts.width },
       uPixelRatio: { value: opts.pixelRatio },
       uResolution: { value: new THREE.Vector2(1280, 760) },

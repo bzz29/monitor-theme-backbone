@@ -1,7 +1,7 @@
 export const BACKBONE_ZOOM_MIN = 0.75
 export const BACKBONE_ZOOM_MAX = 3.4
-/** 360× puts the camera ~40 km up (a ~30 × 50 km view: one city); the original stopped at 24× (~610 km). */
-export const BACKBONE_3D_ZOOM_MAX = 360
+/** 1600× puts the camera ~9 km up (a ~7 × 12 km view: a district); the original stopped at 24× (~610 km). */
+export const BACKBONE_3D_ZOOM_MAX = 1600
 export const BACKBONE_2D_ZOOM_MAX = 4.8
 
 const GLOBE_RADIUS = 100
@@ -25,14 +25,14 @@ export function globeDistanceForZoom(zoom: number): number {
 }
 
 /**
- * Height above the globe's radius for lines and markers that float over the map. Up to 24× the
+ * Height above the globe's radius for lines and markers that float over the map. Around 24× the
  * original heights (0.2–0.4 units, ≈ 13–25 km) are nothing next to the camera's altitude; closer
  * in they would sit a good part of the way up to the camera and drift off their cities, so they
- * sink towards the finest imagery layer (level-13 tiles sit 0.176 up).
+ * are kept to 4 % of the camera's altitude (the imagery lies on the radius itself).
  */
 export function overlayHeight(h: number, zoom: number): number {
-  if (!(zoom > 24)) return h
-  return Math.max(0.186, h * Math.pow(24 / zoom, 0.8))
+  const altitude = GLOBE_ALTITUDE_AT_1X / Math.max(BACKBONE_ZOOM_MIN, Number.isFinite(zoom) ? zoom : 1)
+  return Math.min(h, Math.max(0.004, altitude * 0.04))
 }
 
 /**

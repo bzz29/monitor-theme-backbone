@@ -46,8 +46,8 @@ export function tileOverlayUrlForStyle(style: GlobeMapStyle, z: number, x: numbe
  */
 export function desiredDetailTileZoom(cameraZoom: number): number {
   const z = Math.max(0.75, Number.isFinite(cameraZoom) ? cameraZoom : 1.18)
-  // Up to level 13 (~5 km tiles) so the imagery stays sharp at the 360× city view
-  return Math.max(3, Math.min(13, Math.round(Math.log2(Math.pow(z, 1.04) * 14.4))))
+  // Up to level 16 (~600 m tiles) so the imagery stays sharp at the 1600× close-up
+  return Math.max(3, Math.min(16, Math.round(Math.log2(Math.pow(z, 1.04) * 14.4))))
 }
 
 export function mercatorYToLatDeg(normY: number): number {
@@ -391,6 +391,35 @@ function createPolarCapMaterial(
   })
 }
 
+/**
+ * Esri's World_Boundaries_and_Places draws borders, including maritime ones such as the Hong Kong –
+ * Shenzhen line across Deep Bay, as a wide translucent stroke in one colour (179,163,145 at ~50 %).
+ * From level 10 on, and when a coarser tile is magnified close up, that stroke reads as a grey band
+ * across the imagery, so it is removed there; place names are other colours and stay.
+ */
+function withoutBoundaryBands(img: HTMLImageElement): HTMLCanvasElement | HTMLImageElement {
+  const c = document.createElement('canvas')
+  c.width = img.naturalWidth
+  c.height = img.naturalHeight
+  const ctx = c.getContext('2d', { willReadFrequently: true })
+  if (!ctx) return img
+  ctx.drawImage(img, 0, 0)
+  let data: ImageData
+  try {
+    data = ctx.getImageData(0, 0, c.width, c.height)
+  } catch {
+    return img // cross-origin data not readable: keep the overlay as it is
+  }
+  const d = data.data
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] > 0 && Math.abs(d[i] - 179) <= 10 && Math.abs(d[i + 1] - 163) <= 10 && Math.abs(d[i + 2] - 145) <= 10) {
+      d[i + 3] = 0
+    }
+  }
+  ctx.putImageData(data, 0, 0)
+  return c
+}
+
 interface CachedTileEntry {
   key: string
   style: GlobeMapStyle
@@ -421,7 +450,7 @@ export class GlobeTileManager {
   private lastScanZ = -1
   private northCap: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }
   private southCap: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }
-  private readonly maxCache = 360
+  private readonly maxCache = 480
   private readonly maxConcurrent = 16
 
   constructor(opts: {
@@ -532,7 +561,7 @@ export class GlobeTileManager {
       if (oImg && oImg.naturalWidth > 0) {
         ctx.save()
         ctx.globalAlpha = style === 'satellite' ? 0.82 : 0.92
-        ctx.drawImage(oImg, 0, 0, canvas.width, canvas.height)
+        ctx.drawImage(style === 'satellite' && z >= 10 ? withoutBoundaryBands(oImg) : oImg, 0, 0, canvas.width, canvas.height)
         ctx.restore()
       }
     }
@@ -565,9 +594,10 @@ export class GlobeTileManager {
       tex.anisotropy = this.maxAnisotropy
       tex.needsUpdate = true
 
-      // Layer tiles cleanly from baseRadius (100.000 at z=2) up to 100.112 at z=9:
-      // strictly outside the inner base sphere (99.86) and strictly inside subsea cables (>= 100.22).
-      const layerRadius = this.baseRadius + (z - 2) * 0.016
+      // monitor 主题：所有级别的瓦片放在同一半径上。原版每级抬高 0.016（约 1 km），在 24× 以内看不出，
+      // 但放大到城市级时相机只在几十公里高，不同级别的瓦片因视差对不齐，接缝处露出底下最粗的一层，
+      // 成了一条灰带。瓦片不写深度，谁在上面只看 renderOrder（级别越高越晚画），不需要靠半径分层。
+      const layerRadius = this.baseRadius
       const geo = buildTileSphereGeometry(z, x, y, layerRadius)
       const mat = createTileShaderMaterial(tex, this.sunDir, this.dayNight, style)
       const mesh = new THREE.Mesh(geo, mat)
@@ -625,16 +655,16 @@ export class GlobeTileManager {
   }
 
   /**
-   * @param viewportPx canvas area in CSS pixels. The tile budget grows with it: a fixed 36 tiles
-   * left the corners of large screens on the blurry whole-earth layer when zoomed in.
+   * @param viewportW,viewportH canvas size in CSS pixels. The detail level is chosen so its tiles show
+   * at roughly 120–250 px, so covering the screen takes about (W/120 + 2) × (H/120 + 2) of them; a
+   * fixed 36 left the edges of the view on coarse, magnified tiles when zoomed in.
    */
-  update(camera: THREE.PerspectiveCamera, cameraZoom: number, now: number, viewportPx = 1280 * 760) {
+  update(camera: THREE.PerspectiveCamera, cameraZoom: number, now: number, viewportW = 1280, viewportH = 760) {
     if (this.disposed) return
 
-    const scale = Math.max(1, viewportPx / (1280 * 760))
-    const detailBudget = Math.min(140, Math.ceil(44 * scale))
-    const parentBudget = Math.min(64, Math.ceil(20 * scale))
-    const grandBudget = Math.min(32, Math.ceil(10 * scale))
+    const detailBudget = Math.max(44, Math.min(240, Math.ceil((viewportW / 120 + 2) * (viewportH / 120 + 2))))
+    const parentBudget = Math.ceil(detailBudget / 3) + 4
+    const grandBudget = Math.ceil(detailBudget / 10) + 4
     const detailZ = desiredDetailTileZoom(cameraZoom)
     const moved = camera.position.distanceToSquared(this.lastScanPos) > 0.08
     if (now - this.lastScanAt > 100 && (moved || detailZ !== this.lastScanZ || this.loading.size < 6)) {
