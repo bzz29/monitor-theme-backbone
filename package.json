@@ -1,7 +1,7 @@
 {
   "name": "monitor-theme-backbone",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "光缆 · 全球骨干网 3D 主题 for monitor（移植自 JennieCN/backbone-probe 的 Backbone 主题）",
   "license": "SEE LICENSE IN LICENSE",
   "type": "module",

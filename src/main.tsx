@@ -14,6 +14,17 @@ import './connection-colors.css'
 installMonitorShim()
 installFlagFont()
 
+// After the operator updates the theme, a page that was already open still asks
+// for the old build's lazily loaded pieces (detail page, globe), which are gone.
+// Reload once onto the new build instead of failing; the flag stops a loop.
+window.addEventListener('vite:preloadError', (event) => {
+  if (sessionStorage.getItem('mt-reloaded-for-update')) return
+  sessionStorage.setItem('mt-reloaded-for-update', '1')
+  event.preventDefault()
+  location.reload()
+})
+window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('mt-reloaded-for-update'), 10_000))
+
 // First paint in the visitor's choice, else the operator's default as last seen
 // on this browser, before the settings request returns.
 document.documentElement.classList.toggle('dark', readBackboneColorMode() !== 'light')

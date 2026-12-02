@@ -2,6 +2,10 @@
 // usage bars, throughput and totals, latency to the probe targets, and what it
 // costs. Shared by the overview grid and the card that opens when a node is
 // clicked on the globe, map or radar.
+//
+// The theme's signature: a node is known by its city code (HKG, NRT, SIN…) set
+// large in Martian Mono, like a network operations board, and the card ends in
+// a perforated stub with the renewal figures, like a luggage tag.
 import type { KeyboardEvent, ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, X } from 'lucide-react'
 import type { ProbeServer } from '../types'
@@ -10,6 +14,7 @@ import { formatBytes, trafficBase } from '../traffic-units'
 import { CYCLE_LABELS, isPermanent } from '../renewal'
 import { computeRemainingValue, formatMoney } from '../value'
 import { money } from '../money'
+import { resolveServerGeo } from '../backbone/backbone-model'
 import { flagOf, pct, secondsSince, shortDuration } from './format'
 import { Meter } from './Meter'
 import { LatencyStrip } from './LatencyStrip'
@@ -35,21 +40,24 @@ export function StatusPill({ server, en = false }: { server: ProbeServer; en?: b
 }
 
 export function NodeCardHeader({ server, index, en = false, actions }: { server: ProbeServer; index: number; en?: boolean; actions?: ReactNode }) {
-  const expiry = expiryText(server, en)
+  const geo = resolveServerGeo(server)
   const virt = server.virt ? (server.virt === 'none' ? (en ? 'Bare metal' : '物理机') : server.virt) : undefined
   const sub = [virt, server.arch, server.group].filter(Boolean).join(' · ')
   return (
     <header className="mt-card-head">
-      <div className="mt-card-title">
-        <span className="mt-flag" aria-hidden="true">{flagOf(server.region_country)}</span>
-        <h3 title={server.name}>{server.name || `${en ? 'Node' : '节点'} ${index + 1}`}</h3>
+      <div className="mt-card-top">
+        <span className="mt-code" title={en ? geo.city : `${geo.cityZh} · ${geo.city}`}>{geo.code}</span>
+        <span className="mt-card-city">{en ? geo.city : geo.cityZh}</span>
         <StatusPill server={server} en={en} />
         {actions}
       </div>
-      {(sub || expiry) && (
+      <div className="mt-card-title">
+        <span className="mt-flag" aria-hidden="true">{flagOf(server.region_country)}</span>
+        <h3 title={server.name}>{server.name || `${en ? 'Node' : '节点'} ${index + 1}`}</h3>
+      </div>
+      {sub && (
         <div className="mt-card-sub">
           <span>{sub}</span>
-          {expiry && <span className={expiry.tone}>{expiry.text}</span>}
         </div>
       )}
     </header>
@@ -105,6 +113,7 @@ export function NodeNet({ server, className = '' }: { server: ProbeServer; class
 export function NodeCardBody({ server, lang = 'zh' }: { server: ProbeServer; lang?: Lang }) {
   const en = lang === 'en'
   const remaining = computeRemainingValue(server)
+  const expiry = expiryText(server, en)
   const price = typeof server.renewal_price === 'number'
     ? `${money(server.renewal_price, server.renewal_currency || 'CNY', 2)}${server.renewal_cycle ? ` / ${CYCLE_LABELS[server.renewal_cycle]}` : ''}`
     : null
@@ -114,10 +123,20 @@ export function NodeCardBody({ server, lang = 'zh' }: { server: ProbeServer; lan
       <NodeNet server={server} />
       <LatencyStrip series={server.online ? server.ping : undefined} />
 
-      {(price || remaining) && (
-        <footer className="mt-card-foot mt-num">
-          <span>{price ?? ''}</span>
-          {remaining && <span>{en ? 'Left ' : '剩余 '}{formatMoney(remaining.value, remaining.currency, remaining.isCny, true)}</span>}
+      {(price || remaining || expiry) && (
+        <footer className="mt-card-stub">
+          <span>
+            <em>{en ? 'Renewal' : '续费'}</em>
+            <b className="mt-num">{price ?? '—'}</b>
+          </span>
+          <span>
+            <em>{en ? 'Value left' : '剩余价值'}</em>
+            <b className="mt-num">{remaining ? formatMoney(remaining.value, remaining.currency, remaining.isCny, true) : '—'}</b>
+          </span>
+          <span>
+            <em>{en ? 'Expires' : '到期'}</em>
+            <b className={`mt-num ${expiry?.tone ?? ''}`}>{expiry?.text ?? '—'}</b>
+          </span>
         </footer>
       )}
     </>

@@ -1,10 +1,12 @@
-// The top of the cluster overview, in three calm pieces:
+// The top of the cluster overview:
 //   1. four figure tiles (online, traffic this cycle, monthly cost, renewals due),
-//   2. live throughput: download and upload as two lines with a crosshair readout,
-//   3. latency classes: how many nodes are good / fair / slow / poor right now.
+//   2. the world map: every node city by its code, coloured by latency class, with
+//      the class counts underneath (the theme's signature piece),
+//   3. live throughput: download and upload as two lines with a crosshair readout.
 // Colour is kept for data and status; figures and labels stay in the neutral inks.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { LATENCY_TIERS, UNKNOWN_CSS, latencyTier } from '../monitor/latency-palette'
+import { NodeMap, type MapNode } from './NodeMap'
 
 type Sample = { t: number; down: number; up: number }
 
@@ -143,6 +145,9 @@ export function FleetHero({
   stats,
   latencies,
   offline,
+  nodes,
+  showOrigin,
+  onOpen,
   en = false,
 }: {
   down: number
@@ -152,6 +157,10 @@ export function FleetHero({
   /** Each online node's mean latency to its probe targets (undefined: no data yet). */
   latencies: Array<number | undefined>
   offline: number
+  nodes: MapNode[]
+  /** Draw the links from the China probe side (only when the probes are China carriers) */
+  showOrigin: boolean
+  onOpen?: (index: number) => void
   en?: boolean
 }) {
   const history = useThroughputHistory(down, up)
@@ -166,7 +175,6 @@ export function FleetHero({
     if (!tier) noData++
     else counts[LATENCY_TIERS.indexOf(tier)]++
   }
-  const total = latencies.length + offline
   const rows = [
     ...LATENCY_TIERS.map((t, i) => ({ key: t.label, color: t.css, name: t.name, range: `${t.label} ms`, n: counts[i], off: false })),
     { key: 'nodata', color: UNKNOWN_CSS, name: en ? 'No data' : '暂无数据', range: '', n: noData, off: false },
@@ -194,6 +202,30 @@ export function FleetHero({
       </div>
 
       <div className="mt-overview-row">
+        <section className="mt-panel mt-mapcard" aria-label={en ? 'Nodes on the map' : '节点分布'}>
+          <header className="mt-panel-head">
+            <h3>{en ? 'Network' : '节点分布'}</h3>
+            <span>{en ? 'coloured by mean latency to the probes' : '按到各探测目标的平均延迟着色'}</span>
+          </header>
+          <NodeMap nodes={nodes} showOrigin={showOrigin} en={en} onOpen={onOpen} />
+          <ul className="mt-map-legend">
+            {rows.map((r) => (
+              <li key={r.key} className={r.n ? '' : 'is-zero'}>
+                <i className={r.off ? 'is-off' : ''} style={r.off ? undefined : { background: r.color }} />
+                <span>{r.name}</span>
+                {r.range && <em>{r.range}</em>}
+                <b>{r.n}</b>
+              </li>
+            ))}
+            {showOrigin && (
+              <li className="mt-map-legend-origin">
+                <i />
+                <span>{en ? 'China probes' : '国内探测点'}</span>
+              </li>
+            )}
+          </ul>
+        </section>
+
         <section className="mt-panel mt-throughput" aria-label={en ? 'Live throughput' : '实时吞吐'}>
           <header className="mt-panel-head">
             <h3>{en ? 'Live throughput' : '实时吞吐'}</h3>
@@ -212,31 +244,6 @@ export function FleetHero({
             </div>
           </div>
           <ThroughputChart history={history} formatSpeed={formatSpeed} en={en} />
-        </section>
-
-        <section className="mt-panel mt-classes" aria-label={en ? 'Latency classes' : '延迟分布'}>
-          <header className="mt-panel-head">
-            <h3>{en ? 'Latency' : '延迟分布'}</h3>
-            <span>{en ? 'mean to each node’s probes' : '各节点到探测目标的平均延迟'}</span>
-          </header>
-          <div className="mt-classes-bar" role="img" aria-label={en ? 'Nodes by latency class' : '各延迟等级的节点数'}>
-            {rows.map((r) =>
-              r.n > 0 ? (
-                <i key={r.key} className={r.off ? 'is-off' : ''} style={{ flexGrow: r.n, background: r.off ? undefined : r.color }} title={`${r.name} · ${r.n}`} />
-              ) : null,
-            )}
-            {total === 0 && <i style={{ flexGrow: 1 }} />}
-          </div>
-          <ul className="mt-classes-list">
-            {rows.map((r) => (
-              <li key={r.key} className={r.n ? '' : 'is-zero'}>
-                <i className={r.off ? 'is-off' : ''} style={r.off ? undefined : { background: r.color }} />
-                <span>{r.name}</span>
-                <em>{r.range}</em>
-                <b>{r.n}</b>
-              </li>
-            ))}
-          </ul>
         </section>
       </div>
     </div>

@@ -50,6 +50,7 @@ export function FleetRow({
     <div className={`mt-fleet-row ${down ? 'is-down' : ''} ${focused ? 'is-focus' : ''}`}>
       <div className="mt-fleet-top">
         <i className={`mt-fleet-dot ${down ? 'is-down' : ''}`} />
+        <span className="mt-code" title={station.cityZh || station.city}>{station.code}</span>
         <span className="mt-flag">{flagOf(server?.region_country || station.country)}</span>
         <strong title={fullName}>{name}</strong>
         {server?.group && <span className="mt-fleet-group">{server.group}</span>}

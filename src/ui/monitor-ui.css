@@ -398,6 +398,7 @@ article.mt-card:focus-visible {
   width: 352px;
   max-width: calc(100% - 32px);
   max-height: calc(100% - 120px);
+  overflow-x: hidden;
   overflow-y: auto;
   cursor: default;
   background: var(--mt-float);
@@ -936,6 +937,7 @@ article.mt-card:focus-visible {
    顶栏
    ========================================================================== */
 .bb-root.bb-root .bb-ops-bar {
+  position: relative;
   height: 56px;
   padding: 0 16px;
   background: color-mix(in srgb, var(--mt-plane) 88%, transparent);
@@ -1753,4 +1755,311 @@ article.mt-card:focus-visible {
   .mt-detail-hero { grid-template-columns: 1fr; }
   .bsd-backdrop .bsd-body { padding: 14px; }
   .bsd-backdrop .bsd-header { padding: 16px; }
+}
+
+/* ==========================================================================
+   标志性元素（让人一眼记住的部分）
+   1. 城市代码：每个节点以 HKG / NRT / SIN 这样的三字码作为身份，用 Martian Mono 写大，
+      像网络运维的航班看板；卡片、节点栏、信息卡、详情页一致。
+   2. 世界点阵地图：总览里每个城市一个标记（延迟等级色 + 三字码），国内探测点到各城市
+      一条细线，光脉冲沿线流动——地球页光缆流动的缩影。
+   3. 票根：卡片底部一截打孔的票根，放续费、剩余价值、到期，像行李牌 / 登机牌。
+   4. 光纤脉冲：顶栏下沿一道细线，隔几秒有一束光跑过；站名前的标记是一颗绕环运行的点。
+   ========================================================================== */
+
+/* Martian Mono（SIL OFL，见 public/fonts/MartianMono-OFL.txt），只含拉丁字符，用于三字码和大数字 */
+@font-face {
+  font-family: "MT Martian";
+  src: url("/fonts/MartianMono-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 112.5%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2010-2027, U+2190-2193, U+2212, U+00D7;
+}
+.bb-root,
+.bsd-backdrop {
+  --mt-code-font: "MT Martian", var(--mt-mono);
+}
+
+.mt-code {
+  flex: none;
+  font-family: var(--mt-code-font);
+  font-weight: 600;
+  font-stretch: 112.5%;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: var(--mt-text);
+}
+
+/* 大数字也用同一款字体，和三字码成为一套 */
+.mt-kpi-val strong,
+.mt-tp-fig strong {
+  font-family: var(--mt-code-font);
+  font-weight: 500;
+  font-stretch: 100%;
+  letter-spacing: -0.03em;
+}
+.mt-kpi.is-small .mt-kpi-val strong {
+  font-family: var(--mt-font);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- 卡片：三字码在上，名字在下 ---------- */
+.mt-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 10px;
+}
+.mt-card-top .mt-code { font-size: 26px; }
+.mt-card-city {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--mt-muted);
+}
+.mt-card-title h3 { font-size: 14px; font-weight: 500; color: var(--mt-text-2); }
+.mt-card-title .mt-flag { font-size: 14px; }
+
+/* ---------- 票根：打孔分隔线 + 两侧半圆缺口 ---------- */
+.mt-card-stub {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 2px -16px -16px;
+  padding: 14px 16px 14px;
+  border-top: 1px dashed var(--mt-border-strong);
+  border-radius: 0 0 var(--mt-r-lg) var(--mt-r-lg);
+  background: var(--mt-surface-2);
+}
+.mt-card-stub::before,
+.mt-card-stub::after {
+  content: "";
+  position: absolute;
+  top: -8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--mt-plane);
+  border: 1px solid var(--mt-border);
+}
+.mt-card-stub::before { left: -9px; clip-path: inset(0 0 0 50%); }
+.mt-card-stub::after { right: -9px; clip-path: inset(0 50% 0 0); }
+.mt-card-stub span {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.mt-card-stub span:nth-child(2) { text-align: center; }
+.mt-card-stub span:last-child { text-align: right; }
+.mt-card-stub em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--mt-muted);
+}
+.mt-card-stub b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mt-text);
+}
+.mt-card-stub b.is-warn::before,
+.mt-card-stub b.is-hot::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+  background: var(--mt-warning);
+}
+.mt-card-stub b.is-hot::before { background: var(--mt-critical); }
+/* 地图上弹出的信息卡：票根之后还有按钮，不贴底 */
+.mt-popover .mt-card-stub { margin-bottom: 0; border-radius: 0; }
+.mt-popover .mt-card-stub::before,
+.mt-popover .mt-card-stub::after { background: transparent; border-color: transparent; }
+
+/* ---------- 节点栏、详情页的三字码 ---------- */
+.mt-fleet-top .mt-code {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 2.9em;
+}
+.bsd-backdrop .bsd-code {
+  font-size: 34px;
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+/* ---------- 世界点阵地图 ---------- */
+.mt-overview-row { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); }
+.mt-mapcard { gap: 10px; }
+.mt-throughput .mt-chart { flex: 1; display: flex; min-height: 120px; }
+.mt-throughput .mt-chart svg { height: 100%; min-height: 120px; }
+.mt-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.mt-map-land {
+  fill: none;
+  stroke: #3b3b38;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.bb-light .mt-map-land { stroke: #dcdad2; }
+.mt-map-link-base {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.35;
+  vector-effect: non-scaling-stroke;
+}
+/* 沿线跑过的一束光：路径长度归一为 100，每段 8 */
+.mt-map-link-pulse {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 8 92;
+  stroke-dashoffset: 100;
+  vector-effect: non-scaling-stroke;
+  animation: mt-map-flow 3.2s linear infinite;
+}
+@keyframes mt-map-flow {
+  to { stroke-dashoffset: 0; }
+}
+.mt-map-link.is-off .mt-map-link-base { stroke-dasharray: 3 3; opacity: 0.4; }
+.mt-map-link.is-off .mt-map-link-pulse { display: none; }
+.mt-map-origin circle {
+  fill: var(--mt-surface);
+  stroke: var(--mt-text-2);
+  stroke-width: 1.5;
+}
+.mt-map-origin text,
+.mt-map-label {
+  font-family: var(--mt-code-font);
+  font-size: 10px;
+  font-weight: 600;
+  font-stretch: 112.5%;
+  letter-spacing: 0.02em;
+  fill: var(--mt-text);
+  paint-order: stroke;
+  stroke: var(--mt-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.mt-map-origin text { fill: var(--mt-text-2); }
+.mt-map-label.is-off { fill: var(--mt-muted); }
+.mt-map-count { font-weight: 400; fill: var(--mt-muted); }
+.mt-map-dot {
+  fill: currentColor;
+  stroke: var(--mt-surface);
+  stroke-width: 1.5;
+}
+.mt-map-node.is-off .mt-map-dot { fill: var(--mt-surface); stroke: var(--mt-none); stroke-dasharray: 2 2; }
+.mt-map-node.is-link { cursor: pointer; }
+.mt-map-node.is-link:hover .mt-map-dot { stroke: var(--mt-text); }
+/* 在线城市的标记：一圈缓慢扩散的声呐波 */
+.mt-map-ping {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mt-map-ping 3s ease-out infinite;
+}
+@keyframes mt-map-ping {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(3.2); opacity: 0; }
+}
+.mt-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--mt-border);
+  list-style: none;
+  font-size: 12px;
+  color: var(--mt-text-2);
+}
+.mt-map-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.mt-map-legend li.is-zero { opacity: 0.45; }
+.mt-map-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.mt-map-legend i.is-off {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mt-none);
+}
+.mt-map-legend em {
+  font-style: normal;
+  color: var(--mt-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mt-map-legend b {
+  font-family: var(--mt-code-font);
+  font-weight: 600;
+  color: var(--mt-text);
+}
+@media (max-width: 1100px) {
+  .mt-overview-row { grid-template-columns: 1fr; }
+}
+
+/* ---------- 顶栏：绕环运行的点 + 光纤脉冲 ---------- */
+.bb-root.bb-root .bb-ops-beacon {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--mt-text-2);
+}
+.bb-root.bb-root .bb-ops-beacon::after {
+  inset: -2px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 3px, var(--mt-accent) 0 2.6px, transparent 3.2px);
+  animation: mt-orbit 5s linear infinite;
+}
+@keyframes mt-orbit {
+  to { transform: rotate(360deg); }
+}
+.bb-root.bb-root .bb-ops-bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 28%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--mt-accent) 70%, color-mix(in srgb, var(--mt-accent) 40%, #fff) 96%, transparent);
+  pointer-events: none;
+  animation: mt-fiber 7s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@keyframes mt-fiber {
+  0% { transform: translateX(-100%); opacity: 0; }
+  6% { opacity: 1; }
+  50% { transform: translateX(380%); opacity: 1; }
+  56%, 100% { transform: translateX(380%); opacity: 0; }
+}
+.mt-map-legend .mt-map-legend-origin { margin-left: auto; color: var(--mt-muted); }
+.mt-map-legend .mt-map-legend-origin i {
+  background: var(--mt-surface);
+  box-shadow: inset 0 0 0 1.5px var(--mt-text-2);
 }
