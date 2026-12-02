@@ -980,29 +980,37 @@ export function BackboneMap({
         const links = buildProbeLinks(g.stations, pickLatencyRows)
         const hasFocusLink = links.some((l) => focusStations.has(l.stationId))
         links.forEach((link, lIdx) => {
-          if (geoDistance(link.from, link.to) < 0.006) return
+          const span = geoDistance(link.from, link.to)
+          if (span < 0.006) return
           const interp = geoInterpolate(link.from, link.to)
           const samples: [number, number][] = Array.from({ length: 48 }, (_, i) => interp(i / 47) as [number, number])
-          const lift = m === '3d' ? Math.min(0.1, 0.02 + geoDistance(link.from, link.to) * 0.05) : 0
+          const lift = m === '3d' ? Math.min(0.06, span * 0.03) : 0
           const pts = projectSamples(projection, samples, m, centerGeo, lift, cx, cy)
           const focus = focusStations.has(link.stationId)
           if (!allFlow && !focus) return // 光束开关关掉时只画鼠标所指节点的线
           const dim = hasFocusLink && !focus
           const rgb = hexToRgbTriplet(link.css)
-          const alpha = focus ? 0.95 : dim ? 0.12 : link.online ? 0.62 : 0.5
-          if (!link.online) ctx.setLineDash([5, 5])
-          // Soft glow beneath, then the line itself
-          ctx.strokeStyle = `rgba(${rgb}, ${(alpha * 0.22).toFixed(3)})`
-          ctx.lineWidth = focus ? 6 : 4
-          strokeFannedStrand(ctx, pts, 0)
-          ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`
-          ctx.lineWidth = focus ? 2.2 : 1.4
+          // Hairline for the course, then packets with short trails moving along it
+          if (!link.online) ctx.setLineDash([4, 4])
+          ctx.strokeStyle = `rgba(${rgb}, ${(focus ? 0.6 : dim ? 0.08 : 0.28).toFixed(3)})`
+          ctx.lineWidth = focus ? 1.4 : 1
           strokeFannedStrand(ctx, pts, 0)
           ctx.setLineDash([])
-          if (link.online && !dim) {
-            const speed = 0.00012 + 0.00018 * Math.max(0, 1 - link.ms / 300)
-            const head = (now * speed + lIdx * 0.173) % 1
-            drawOpticalComet(ctx, pts, head, 0.16, rgb, focus ? 2.6 : 2.0, focus ? 1 : 0.85)
+          if (!link.online || dim) return
+          let px = 0
+          for (let i = 1; i < pts.length; i++) {
+            if (pts[i].visible && pts[i - 1].visible) px += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+          }
+          if (px < 12) return
+          const st = g.stationMap.get(link.stationId)
+          const mbps = st ? ((st.uploadSpeed + st.downloadSpeed) * 8) / 1_000_000 : 0
+          const packets = Math.max(2, Math.min(14, Math.round((px / 70) * (0.7 + Math.min(1.2, Math.sqrt(mbps) * 0.15)) * (focus ? 1.5 : 1))))
+          // Lower latency = faster: 60–200 px per second along the line
+          const pxPerMs = (60 + 140 * Math.max(0, 1 - link.ms / 300)) / 1000
+          const tail = Math.min(0.25, 22 / px)
+          for (let k = 0; k < packets; k++) {
+            const head = ((now * pxPerMs) / px + k / packets + lIdx * 0.173) % 1
+            drawOpticalComet(ctx, pts, head, tail, rgb, focus ? 2.1 : 1.7, focus ? 1 : 0.9)
           }
         })
         ctx.restore()

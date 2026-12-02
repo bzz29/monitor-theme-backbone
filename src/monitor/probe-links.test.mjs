@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildProbeLinks, probeTargetCoords } from './probe-links.ts'
+import { buildProbeLinks, probeTargetCoords, probeTargets } from './probe-links.ts'
 import { DOWN_CSS, UNKNOWN_CSS, latencyCss, latencyTier } from './latency-palette.ts'
 
 const row = (label, current_ms, over = {}) => ({
@@ -63,4 +63,15 @@ test('virtual stations and stations without a server draw nothing', () => {
     { id: 'n', coords: [0, 0], online: true },
   ], firstThree)
   assert.equal(links.length, 0)
+})
+
+test('probe targets group lines by place and carry the probe names', () => {
+  const links = buildProbeLinks([
+    station('a', [row('电信', 40), row('北京联通', 60)]),
+    station('b', [row('电信', 90)], { coords: [103.8, 1.35] }),
+  ], firstThree)
+  const targets = probeTargets(links)
+  assert.equal(targets.length, 2)
+  assert.deepEqual(targets.map((t) => t.label).sort(), ['北京联通', '电信'])
+  assert.deepEqual(targets.find((t) => t.label === '电信').at, [121.47, 31.23])
 })

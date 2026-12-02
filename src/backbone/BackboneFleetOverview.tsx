@@ -2,18 +2,13 @@ import { useMemo, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   BarChart3,
   CalendarClock,
-  Cpu,
   ExternalLink,
   Flame,
-  HardDrive,
   HeartPulse,
   LayoutGrid,
   List,
-  MemoryStick,
   Network,
   Search,
   Server,
@@ -27,6 +22,8 @@ import { addMoney, formatTotals, money, scaleMoney, type MoneyTotals } from '../
 import { formatBytes, trafficBase } from '../traffic-units'
 import { useDailyTraffic } from '../monitor/use-daily'
 import { NodeCard } from '../ui/NodeCard'
+import { FleetHero, type HeroStat } from '../ui/FleetHero'
+import { nodeLatency } from '../ui/LatencyStrip'
 import { averageLatency, percentage, resourcePercentage, serverHealth } from '../server-health'
 import { classifyServer, type ServerCategoryKey } from '../server-categories'
 import { ProviderLogo } from '../ProviderLogo'
@@ -63,44 +60,6 @@ function serverExpiryDays(server: ProbeServer, now = Date.now()): number | null 
   const ts = expiryTimestamp(server)
   if (ts === undefined) return null
   return Math.ceil((ts - now) / 86400000)
-}
-
-/** Compact 1h TCP/UDP sparkline using real controller conn_history (zero synthetic data). */
-function MiniConnSparkline({ tcp, udp }: { tcp?: (number | null)[]; udp?: (number | null)[] }) {
-  const pts = useMemo(() => {
-    const tArr = tcp || []
-    const uArr = udp || []
-    const len = Math.max(tArr.length, uArr.length)
-    if (len < 2) return null
-    const allVals = [...tArr, ...uArr].filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0)
-    if (!allVals.length) return null
-    const maxV = Math.max(1, ...allVals)
-    const toPath = (arr: (number | null)[]) => {
-      let d = ''
-      let open = false
-      for (let i = 0; i < arr.length; i++) {
-        const v = arr[i]
-        if (v === null || v === undefined || !Number.isFinite(v)) {
-          open = false
-          continue
-        }
-        const x = (i / (len - 1)) * 72
-        const y = 18 - (v / maxV) * 15
-        d += `${open ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)} `
-        open = true
-      }
-      return d.trim()
-    }
-    return { tcpPath: toPath(tArr), udpPath: toPath(uArr) }
-  }, [tcp, udp])
-
-  if (!pts || (!pts.tcpPath && !pts.udpPath)) return null
-  return (
-    <svg className="bfo-conn-spark" width="72" height="20" viewBox="0 0 72 20" aria-label="1h TCP/UDP connections">
-      {pts.udpPath && <path d={pts.udpPath} fill="none" stroke="#a78bfa" strokeWidth="1.2" opacity="0.7" />}
-      {pts.tcpPath && <path d={pts.tcpPath} fill="none" stroke="#38bdf8" strokeWidth="1.5" />}
-    </svg>
-  )
 }
 
 /**
@@ -550,65 +509,52 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
 
   return (
     <section className="bfo-shell" aria-label={t('viewOverview')}>
-      {/* Top 5 Fleet Telemetry KPI Strip */}
-      <div className="bfo-kpi-grid">
-        <div className="bfo-kpi">
-          <div className="bfo-kpi-label"><Server size={13} /> {t('kpiOnline')}</div>
-          <div className="bfo-kpi-val bb-mono">
-            <strong>{summary.onlineCount}</strong>
-            <span>/ {servers.length}</span>
-          </div>
-          <div className="bfo-kpi-sub bb-mono">
-            <HeartPulse size={11} /> {t('kpiHealth')} {summary.avgHealth}/100
-          </div>
-        </div>
-
-        <div className="bfo-kpi">
-          <div className="bfo-kpi-label"><Activity size={13} /> {t('kpiSpeed')}</div>
-          <div className="bfo-kpi-val bb-mono">
-            <strong>{formatSpeed(summary.totalUp + summary.totalDown)}</strong>
-          </div>
-          <div className="bfo-kpi-sub bb-mono">
-            ↑ {formatSpeed(summary.totalUp)} · ↓ {formatSpeed(summary.totalDown)}
-          </div>
-        </div>
-
-        <div className="bfo-kpi">
-          <div className="bfo-kpi-label"><BarChart3 size={13} /> {t('kpiTraffic')}</div>
-          <div className="bfo-kpi-val bb-mono">
-            <strong>{fmtBytes(summary.totalTraffic)}</strong>
-          </div>
-          <div className="bfo-kpi-sub bb-mono">
-            {summary.fleetDaily.length > 0
-              ? `${lang === 'en' ? 'Today' : '今日'} ${fmtBytes(summary.fleetDaily[summary.fleetDaily.length - 1]?.total)}`
-              : t('noDailyTraffic')}
-          </div>
-        </div>
-
-        <div className="bfo-kpi">
-          <div className="bfo-kpi-label"><Wallet size={13} /> {t('kpiCost')}</div>
-          {/* 多币种合计换行显示，不截断（monitor 主题） */}
-          <div className={`bfo-kpi-val bb-mono is-money ${summary.totalMonthly.size > 1 ? 'is-multi' : ''}`}>
-            <strong>{formatTotals(summary.totalMonthly) ? `${formatTotals(summary.totalMonthly)}/m` : '—'}</strong>
-          </div>
-          <div className="bfo-kpi-sub bb-mono is-money">
-            {formatTotals(summary.totalRemaining) ? `${t('remainingValue')} ${formatTotals(summary.totalRemaining)}` : t('noBillingData')}
-          </div>
-        </div>
-
-        <div className="bfo-kpi">
-          <div className="bfo-kpi-label"><CalendarClock size={13} /> {t('kpiExpiry')}</div>
-          <div className="bfo-kpi-val bb-mono">
-            <strong className={summary.dueSoon.length > 0 ? 'is-warn' : 'is-ok'}>{summary.dueSoon.length}</strong>
-            <span>{lang === 'en' ? ' ≤14d' : ' 台 (14天内)'}</span>
-          </div>
-          <div className="bfo-kpi-sub bb-mono">
-            {summary.dueSoon[0]
-              ? `${privacyMode ? 'Node' : summary.dueSoon[0].name.slice(0, 12)} · ${summary.dueSoon[0].days <= 0 ? t('expired') : `${summary.dueSoon[0].days}${t('daysLeft')}`}`
-              : (lang === 'en' ? 'All renewals healthy' : '暂无临期节点')}
-          </div>
-        </div>
-      </div>
+      <FleetHero
+        down={summary.totalDown}
+        up={summary.totalUp}
+        formatSpeed={formatSpeed}
+        en={lang === 'en'}
+        offline={servers.length - summary.onlineCount}
+        latencies={servers.filter((s) => s.online).map((s) => nodeLatency(s.ping))}
+        stats={(() => {
+          const en = lang === 'en'
+          const offline = servers.length - summary.onlineCount
+          const traffic = fmtBytes(summary.totalTraffic).split(' ')
+          const monthly = formatTotals(summary.totalMonthly)
+          const remaining = formatTotals(summary.totalRemaining)
+          const due = summary.dueSoon[0]
+          return [
+            {
+              label: en ? 'Online' : '在线节点',
+              value: String(summary.onlineCount),
+              unit: `/ ${servers.length}`,
+              sub: offline > 0 ? (en ? `${offline} offline` : `${offline} 台离线`) : en ? 'All online' : '全部在线',
+              tone: offline > 0 ? 'hot' : 'ok',
+            },
+            {
+              label: en ? 'Traffic this cycle' : '本期流量',
+              value: traffic[0] ?? '—',
+              unit: traffic[1],
+              sub: summary.fleetDaily.length > 0 ? `${en ? 'Today' : '今日'} ${fmtBytes(summary.fleetDaily[summary.fleetDaily.length - 1]?.total)}` : undefined,
+            },
+            {
+              label: en ? 'Monthly cost' : '月均成本',
+              value: monthly || '—',
+              small: summary.totalMonthly.size > 1,
+              sub: remaining ? `${t('remainingValue')} ${remaining}` : t('noBillingData'),
+            },
+            {
+              label: en ? 'Due ≤ 14 days' : '14 天内到期',
+              value: String(summary.dueSoon.length),
+              unit: en ? '' : '台',
+              tone: summary.dueSoon.length > 0 ? 'warn' : '',
+              sub: due
+                ? `${privacyMode ? 'Node' : due.name.slice(0, 12)} · ${due.days <= 0 ? t('expired') : `${due.days}${t('daysLeft')}`}`
+                : en ? 'Nothing due' : '暂无临期节点',
+            },
+          ] satisfies HeroStat[]
+        })()}
+      />
 
       {/* Sub-view Navigation Tabs */}
       <div className="bfo-subtabs-wrap">

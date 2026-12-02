@@ -1,18 +1,31 @@
-// A node's line in the side panel next to the globe: status, name, and its
-// latency to each probe target in the latency colours, then load and throughput.
+// A node's entry in the side panel next to the globe: status and name, then
+// each carrier's latency (电信 / 联通 / 移动) as a number over a one-hour
+// sparkline, then CPU, memory and throughput.
 import { ExternalLink } from 'lucide-react'
 import type { BackboneStation } from '../backbone/backbone-model'
 import { formatSpeedCompact } from '../backbone/backbone-model'
-import { DOWN_CSS, latencyCss } from '../monitor/latency-palette'
+import { latencyCss } from '../monitor/latency-palette'
 import { pickLatencyRows } from './LatencyStrip'
-import { flagOf } from './format'
+import { Sparkline } from './Sparkline'
+import { flagOf, levelOf, pct, secondsSince, shortDuration } from './format'
 
-/** 电 / 联 / 移 for the three carriers, else the probe name's first two characters. */
-function shortProbe(label: string, isp?: string): string {
-  if (isp === 'telecom' || /电信|telecom/i.test(label)) return '电'
-  if (isp === 'unicom' || /联通|unicom/i.test(label)) return '联'
-  if (isp === 'mobile' || /移动|mobile/i.test(label)) return '移'
-  return label.slice(0, 2)
+/** 电信 / 联通 / 移动 for the three carriers, else the probe's own name. */
+export function carrierLabel(label: string, isp?: string): string {
+  if (isp === 'telecom' || /电信|telecom/i.test(label)) return '电信'
+  if (isp === 'unicom' || /联通|unicom/i.test(label)) return '联通'
+  if (isp === 'mobile' || /移动|mobile/i.test(label)) return '移动'
+  return label.length > 4 ? label.slice(0, 4) : label
+}
+
+function MiniBar({ label, percent }: { label: string; percent?: number }) {
+  const p = percent === undefined ? undefined : Math.max(0, Math.min(100, percent))
+  return (
+    <span className={`mt-mini is-${levelOf(p)}`}>
+      <em>{label}</em>
+      <i><b style={{ width: `${p ?? 0}%` }} /></i>
+      <span className="mt-num">{p === undefined ? '—' : `${Math.round(p)}%`}</span>
+    </span>
+  )
 }
 
 export function FleetRow({
@@ -30,39 +43,58 @@ export function FleetRow({
   focused: boolean
   onOpen?: () => void
 }) {
-  const rows = down ? [] : pickLatencyRows(station.server?.ping)
-  const avg = station.pingMs
-  const statusColor = down ? DOWN_CSS : latencyCss(avg)
+  const server = station.server
+  const rows = down ? [] : pickLatencyRows(server?.ping)
+  const since = down ? secondsSince(server?.last_seen) : undefined
   return (
     <div className={`mt-fleet-row ${down ? 'is-down' : ''} ${focused ? 'is-focus' : ''}`}>
       <div className="mt-fleet-top">
-        <i className="mt-fleet-dot" style={{ background: statusColor, boxShadow: `0 0 0 3px color-mix(in srgb, ${statusColor} 22%, transparent)` }} />
-        <span className="mt-flag">{flagOf(station.server?.region_country || station.country)}</span>
+        <i className={`mt-fleet-dot ${down ? 'is-down' : ''}`} />
+        <span className="mt-flag">{flagOf(server?.region_country || station.country)}</span>
         <strong title={fullName}>{name}</strong>
-        <span className="mt-fleet-ms mt-num" style={{ color: statusColor }}>
-          {down ? '离线' : typeof avg === 'number' && avg > 0 ? `${Math.round(avg)} ms` : '—'}
-        </span>
-      </div>
-      {rows.length > 0 && (
-        <div className="mt-fleet-probes mt-num">
-          {rows.map((r) => (
-            <span key={r.key || r.label} title={`${r.label} ${r.current_ms > 0 ? `${r.current_ms} ms` : '—'}${r.loss_pct > 0 ? ` · 丢包 ${r.loss_pct}%` : ''}`}>
-              <em>{shortProbe(r.label, r.isp)}</em>
-              <b style={{ color: latencyCss(r.current_ms) }}>{r.current_ms > 0 ? Math.round(r.current_ms) : '—'}</b>
-              {r.loss_pct >= 1 && <i>{Math.round(r.loss_pct)}%</i>}
-            </span>
-          ))}
-        </div>
-      )}
-      <div className="mt-fleet-bot mt-num">
-        <span>CPU {station.cpuPct !== undefined && !down ? `${Math.round(station.cpuPct)}%` : '—'}</span>
-        <span>{down ? '—' : formatSpeedCompact(station.uploadSpeed + station.downloadSpeed)}</span>
-        {station.server?.group && <span className="mt-fleet-group">{station.server.group}</span>}
+        {server?.group && <span className="mt-fleet-group">{server.group}</span>}
         {onOpen && (
           <button type="button" className="mt-fleet-open" title="打开详情页" onClick={(e) => { e.stopPropagation(); onOpen() }}>
-            <ExternalLink size={11} />
+            <ExternalLink size={12} />
           </button>
         )}
+      </div>
+
+      {down ? (
+        <div className="mt-fleet-offline">离线{since !== undefined ? ` · ${shortDuration(since)}前` : ''}</div>
+      ) : rows.length > 0 ? (
+        <div className="mt-fleet-lat">
+          {rows.map((r) => {
+            const color = latencyCss(r.current_ms)
+            return (
+              <div
+                className="mt-fleet-cell"
+                key={r.key || r.label}
+                title={`${r.label} ${r.current_ms > 0 ? `${r.current_ms} ms` : '无响应'} · 最近一小时丢包 ${r.loss_pct}%`}
+              >
+                <div className="mt-fleet-cell-head">
+                  <em>{carrierLabel(r.label, r.isp)}</em>
+                  <b className="mt-num" style={{ color }}>
+                    {r.current_ms > 0 ? Math.round(r.current_ms) : '—'}
+                    {r.current_ms > 0 && <small>ms</small>}
+                  </b>
+                  {r.loss_pct >= 1 && <i className="mt-num">{Math.round(r.loss_pct)}%</i>}
+                </div>
+                <Sparkline buckets={r.buckets} color={color} height={20} />
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="mt-fleet-offline is-muted">暂无延迟数据</div>
+      )}
+
+      <div className="mt-fleet-bot">
+        <MiniBar label="CPU" percent={down ? undefined : station.cpuPct} />
+        <MiniBar label="内存" percent={down ? undefined : pct(server?.mem_used, server?.mem_total)} />
+        <span className="mt-fleet-speed mt-num">
+          {down ? '—' : <>↓{formatSpeedCompact(server?.download_speed ?? station.downloadSpeed)} <span>↑{formatSpeedCompact(server?.upload_speed ?? station.uploadSpeed)}</span></>}
+        </span>
       </div>
     </div>
   )

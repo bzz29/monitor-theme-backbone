@@ -50,8 +50,7 @@ import {
 } from './globe-beams'
 import { buildRouteNetwork, composeRoutePath, sampleNetworkEdge, type LonLat } from './route-network'
 import { buildFlowSystem, updateFlowSystem, type FlowRouteSpec, type FlowSystem } from './link-flow'
-import { buildProbeLinks } from '../monitor/probe-links'
-import { createProbeBeamMaterial } from '../monitor/probe-beam'
+import { buildProbeLinks, probeTargets, type ProbeTarget } from '../monitor/probe-links'
 import { latencyCss } from '../monitor/latency-palette'
 import { pickLatencyRows } from '../ui/LatencyStrip'
 import { greatCircleKm } from './backbone-model'
@@ -486,6 +485,31 @@ function getEarthTextures(): {
 /**
  * Pure Spherical Great-Circle SLERP Arch (used for visitor route & member overlay hops).
  */
+/**
+ * A probe line's path: the great circle between the probe target and the node,
+ * raised in a plain sine bump whose height is ~9% of its length. It leaves and
+ * meets the ground at ~16°, so close up it lands on the markers instead of
+ * dropping in steeply beside them. Null when both ends are in one city.
+ */
+function buildProbeArc(from: [number, number], to: [number, number]): THREE.Vector3[] | null {
+  const u0 = latLonToVec3(from[0], from[1], 1).normalize()
+  const u1 = latLonToVec3(to[0], to[1], 1).normalize()
+  const omega = Math.acos(Math.max(-0.9999, Math.min(0.9999, u0.dot(u1))))
+  if (omega < 0.006) return null // < ~40 km
+  const sinOmega = Math.sin(omega)
+  const peak = Math.min(16, omega * GLOBE_RADIUS * 0.09)
+  const n = Math.max(16, Math.min(96, Math.round(omega * 90)))
+  const pts: THREE.Vector3[] = []
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const dir = u0.clone().multiplyScalar(Math.sin((1 - t) * omega) / sinOmega)
+      .addScaledVector(u1, Math.sin(t * omega) / sinOmega)
+      .normalize()
+    pts.push(dir.multiplyScalar(GLOBE_RADIUS + 0.4 + peak * Math.sin(Math.PI * t)))
+  }
+  return pts
+}
+
 function buildGreatCircleArc(
   fromCoords: [number, number],
   toCoords: [number, number],
@@ -707,6 +731,14 @@ export function BackboneGlobe3D({
   const markerElsRef = useRef<Map<string, HTMLDivElement>>(new Map())
   const apexElRef = useRef<HTMLDivElement | null>(null)
   const visitorPinElsRef = useRef<Map<string, HTMLDivElement>>(new Map())
+  // Where the latency lines start (the probe targets), pinned on the globe each frame
+  const probeTargetList = useMemo<ProbeTarget[]>(
+    () => (MONITOR_LINKS ? probeTargets(buildProbeLinks(graph.stations, pickLatencyRows)) : []),
+    [graph],
+  )
+  const probeTargetsRef = useRef<ProbeTarget[]>([])
+  probeTargetsRef.current = probeTargetList
+  const probeTargetElsRef = useRef<Map<string, HTMLDivElement>>(new Map())
   const leaderSvgRef = useRef<SVGSVGElement | null>(null)
   const [markers, setMarkers] = useState<ProjectedMarker[]>([])
   const [apexTag, setApexTag] = useState<ProjectedApexTag | null>(null)
@@ -1210,37 +1242,69 @@ export function BackboneGlobe3D({
       // monitor 主题：每条线 = 一台节点到一个延迟探测目标（如上海电信）的实测延迟，从目标所在城市
       // 连到节点，按这条探测的最新延迟上色（src/monitor/latency-palette.ts）。monitor 不测节点之间的
       // 路线，所以不画海缆走向、不做节点互联。线是抬离地面的大圆弧，粒子数量随节点吞吐，延迟越低流得越快。
+      // 画法沿用原版的「流量粒子」：每条线是一串带拖尾的光点，下面一条极细的发丝线标出走向。
+      // 弧线贴地、起落平缓（峰高约为跨度的 9%），近看也落在节点和探测点上。
       flowRef.current = null
       const links = buildProbeLinks(g.stations, pickLatencyRows)
       const focusStations = new Set<string>()
       if (hovSid) focusStations.add(hovSid)
       if (focusHubCode) for (const s of g.hubMap.get(focusHubCode)?.stations ?? []) focusStations.add(s.id)
       const hasFocusLink = links.some((l) => focusStations.has(l.stationId))
-      links.forEach((link, i) => {
-        const km = greatCircleKm(link.from, link.to)
-        if (km < 40) return // the node sits in the probe's own city
-        const lift = km > 7000 ? 0.62 : km > 2500 ? 0.56 : 0.5
-        const { points3d } = buildGreatCircleArc(link.from, link.to, 96, lift)
+      const flowScale = 1 / Math.pow(Math.max(1, camStateRef.current.targetZoom), 0.7)
+      const specs: FlowRouteSpec[] = []
+      const tint = new THREE.Color()
+      links.forEach((link) => {
         const focus = focusStations.has(link.stationId)
         // 顶栏的光束开关关掉时，只画鼠标所指节点的线
         if (!allFlow && !focus) return
+        const pts = buildProbeArc(link.from, link.to)
+        if (!pts) return // the node sits in the probe's own city
         const dim = hasFocusLink && !focus
         const st = g.stationMap.get(link.stationId)
         const mbps = st ? ((st.uploadSpeed + st.downloadSpeed) * 8) / 1_000_000 : 0
-        const mat = createProbeBeamMaterial({
-          colorHex: link.hex,
-          opacity: (focus ? 1 : dim ? 0.14 : link.online ? 0.72 : 0.55) * lensArcOpacityScale,
-          // Lower latency travels faster: one beam length in ~2.4 s at best, ~6 s at worst
-          speed: link.online ? 0.16 + 0.26 * Math.max(0, 1 - link.ms / 300) : 0,
-          comets: 1 + Math.min(2, Math.floor(Math.sqrt(mbps) / 3)),
-          phase: (i * 0.137) % 1,
-          dashed: !link.online,
+
+        // Hairline: faint at the probe end, brighter where it lands on the node
+        const colors = new Float32Array(pts.length * 4)
+        tint.setHex(link.hex)
+        const peak = (focus ? 0.75 : dim ? 0.07 : link.online ? 0.38 : 0.26) * lensArcOpacityScale
+        pts.forEach((_, k) => {
+          const t = k / (pts.length - 1)
+          colors.set([tint.r, tint.g, tint.b, peak * (0.3 + 0.7 * t)], k * 4)
         })
-        shaderMats.push(mat)
-        const mesh = new THREE.Mesh(buildSurfaceRibbonGeometry(points3d, focus ? 1.25 : 0.95, 0, true), mat)
-        mesh.renderOrder = focus ? 7 : 5
-        group.add(mesh)
+        const hairGeo = new THREE.BufferGeometry().setFromPoints(pts)
+        hairGeo.setAttribute('color', new THREE.BufferAttribute(colors, 4))
+        const hair = new THREE.Line(hairGeo, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }))
+        hair.renderOrder = 4
+        group.add(hair)
+
+        let len = 0
+        for (let k = 1; k < pts.length; k++) len += pts[k].distanceTo(pts[k - 1])
+        const seed = `${link.id}`
+        if (!link.online) {
+          // A timed-out probe stalls: a few slow red packets
+          specs.push({ pts, count: Math.max(3, Math.round(len / 9)), colors: [0xf43f5e], alpha: (dim ? 0.25 : 0.8) * lensArcOpacityScale, speed: 1.4, reverseFrac: 0, spread: 0.05, size: 2.6, seed })
+          return
+        }
+        // Density follows the node's throughput; speed follows latency (lower = faster)
+        const density = 0.55 + Math.min(1.1, Math.sqrt(mbps) * 0.12)
+        specs.push({
+          pts,
+          count: Math.max(4, Math.min(120, Math.round(len * density * (focus ? 1.6 : 1)))),
+          colors: [link.hex],
+          trainSize: 3,
+          alpha: (focus ? 1 : dim ? 0.22 : 0.9) * lensArcOpacityScale,
+          speed: 5 + 13 * Math.max(0, 1 - link.ms / 300),
+          reverseFrac: 0.35,
+          spread: 0.35 * flowScale,
+          size: focus ? 3.2 : 2.6,
+          seed,
+        })
       })
+      const sys = buildFlowSystem(specs, Math.min(window.devicePixelRatio || 1, 2))
+      if (sys) {
+        group.add(sys.points)
+        flowRef.current = sys
+      }
     } else {
     // 0. QUIET CONTEXT — real-world subsea systems as faint monochrome hairlines.
     //    Context only: it must never compete with the fleet's own links.
@@ -2451,6 +2515,19 @@ export function BackboneGlobe3D({
         apexElRef.current.style.opacity = vis ? '1' : '0'
       }
 
+      for (const tgt of probeTargetsRef.current) {
+        const el = probeTargetElsRef.current.get(tgt.id)
+        if (!el) continue
+        const pt = latLonToVec3(tgt.at[0], tgt.at[1], GLOBE_RADIUS + 0.4)
+        const facing = pt.clone().normalize().dot(camDir) > 0.08
+        tmpVec.copy(pt).project(camera)
+        const ox = (tmpVec.x * 0.5 + 0.5) * cw
+        const oy = (-tmpVec.y * 0.5 + 0.5) * ch
+        const vis = facing && tmpVec.z < 1 && ox > 12 && ox < cw - 12 && oy > 12 && oy < ch - 12
+        el.style.transform = `translate3d(${ox.toFixed(1)}px, ${oy.toFixed(1)}px, 0)`
+        el.style.opacity = vis ? '1' : '0'
+      }
+
       const leaderParts: string[] = []
       const overlayInputs: OverlayLabelInput[] = []
       const overlayEls = new Map<string, { el: HTMLDivElement; color: string }>()
@@ -3248,6 +3325,24 @@ export function BackboneGlobe3D({
             <span className="bb-mono">{apexTag.latencyMs.toFixed(1)} ms</span>
           </div>
         )}
+
+        {/* 延迟探测点：线条的起点，标注探测项自己的名字 */}
+        {lens === 'routing' &&
+          probeTargetList.map((t) => (
+            <div
+              key={t.id}
+              ref={(el) => {
+                if (el) probeTargetElsRef.current.set(t.id, el)
+                else probeTargetElsRef.current.delete(t.id)
+              }}
+              className="mt-probe-pin"
+              style={{ opacity: 0 }}
+              aria-hidden="true"
+            >
+              <i />
+              <span>{t.label}</span>
+            </div>
+          ))}
 
         {/* Precision AoBoBo-Inspired Dot-Constellation Markers Locked Directly onto 3D Cities */}
         {markers.map((m) => {

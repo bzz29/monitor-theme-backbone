@@ -90,6 +90,24 @@ export function probeTargetCoords(row: ProbePingSeries): LonLat | undefined {
   return carrier ? CARRIER_DEFAULT[carrier] : undefined
 }
 
+export type ProbeTarget = { id: string; at: LonLat; label: string }
+
+/** The places the lines start from, labelled with the probes' own names (e.g. 电信, 上海联通). */
+export function probeTargets(links: ProbeLink[]): ProbeTarget[] {
+  const byPlace = new Map<string, { at: LonLat; names: string[] }>()
+  for (const l of links) {
+    const id = `${l.from[0]},${l.from[1]}`
+    const entry = byPlace.get(id) ?? { at: l.from, names: [] }
+    if (!entry.names.includes(l.probe)) entry.names.push(l.probe)
+    byPlace.set(id, entry)
+  }
+  return [...byPlace].map(([id, e]) => ({
+    id,
+    at: e.at,
+    label: e.names.slice(0, 2).join(' / ') + (e.names.length > 2 ? ` +${e.names.length - 2}` : ''),
+  }))
+}
+
 /**
  * Up to three links per node: the carriers' probes when named, else the first
  * three probes that can be placed. Nodes without placeable probes get none.

@@ -4,65 +4,97 @@
    延迟色阶图例与节点信息卡。克制的配色、留白、等宽数字只用在数字上。
    ========================================================================== */
 
+/* 字体随主题打包（SIL OFL，见 public/fonts/*-OFL.txt），只含拉丁字符；中文仍用系统字体。
+   Space Grotesk 用于大号数字，JetBrains Mono 用于数据里的数字。 */
+@font-face {
+  font-family: "MT Grotesk";
+  src: url("/fonts/SpaceGrotesk-latin.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2010-2027, U+2190-2193, U+2212;
+}
+@font-face {
+  font-family: "MT Mono";
+  src: url("/fonts/JetBrainsMono-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2010-2027, U+2190-2193, U+2212;
+}
+
+/* 配色：墨蓝底 + 延迟光谱。光谱（青 → 天蓝 → 靛 → 紫 → 琥珀 → 玫红）就是延迟色阶，
+   既用在地球的线上，也作为整套界面的点缀色。 */
 .bb-root,
 .bsd-backdrop {
-  --mt-font: "Twemoji Country Flags", "Inter", "Inter Tight", -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
-  --mt-bg: #0a0c11;
-  --mt-surface: #11141b;
-  --mt-surface-2: #161a23;
-  --mt-surface-3: #1c212c;
-  --mt-border: rgba(255, 255, 255, 0.07);
-  --mt-border-strong: rgba(255, 255, 255, 0.14);
-  --mt-text: #e8eaef;
-  --mt-text-2: #c3c8d2;
-  --mt-muted: #8b93a3;
-  --mt-faint: #5d6575;
-  --mt-accent: #8ab4ff;
+  --mt-font: "Twemoji Country Flags", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mt-display: "MT Grotesk", var(--mt-font);
+  --mt-mono: "MT Mono", ui-monospace, "SF Mono", Menlo, Consolas, var(--mt-font);
+  --mt-spectrum: linear-gradient(90deg, #2dd4bf, #38bdf8 22%, #818cf8 44%, #c084fc 64%, #f6b74d 84%, #fb7185);
+  --mt-bg: #080b12;
+  --mt-surface: #0d121b;
+  --mt-surface-2: #121926;
+  --mt-surface-3: #19212f;
+  --mt-border: rgba(148, 170, 210, 0.09);
+  --mt-border-strong: rgba(148, 170, 210, 0.2);
+  --mt-text: #e8edf5;
+  --mt-text-2: #b8c2d3;
+  --mt-muted: #7f8aa0;
+  --mt-faint: #566177;
+  --mt-accent: #7dd3fc;
   --mt-ok: #34d399;
   --mt-warn: #f6b74d;
   --mt-hot: #fb7185;
-  --mt-rx: #6aa8ff;
-  --mt-tx: #f3a35c;
-  --mt-track: rgba(255, 255, 255, 0.065);
-  --mt-shadow: 0 18px 48px -20px rgba(0, 0, 0, 0.75);
-  --mt-glass: rgba(14, 17, 24, 0.82);
+  --mt-rx: #38bdf8;
+  --mt-tx: #c084fc;
+  --mt-track: rgba(148, 170, 210, 0.1);
+  --mt-shadow: 0 22px 50px -24px rgba(0, 0, 0, 0.85);
+  --mt-glass: rgba(9, 13, 21, 0.8);
+  --mt-node: #94a3b8;
 }
 
 .bb-root.bb-light,
 .bsd-backdrop.bb-light {
-  --mt-bg: #f3f4f7;
+  --mt-bg: #f3f5f9;
   --mt-surface: #ffffff;
-  --mt-surface-2: #f5f6f9;
-  --mt-surface-3: #eceef3;
-  --mt-border: rgba(15, 23, 42, 0.08);
-  --mt-border-strong: rgba(15, 23, 42, 0.16);
-  --mt-text: #111827;
-  --mt-text-2: #374151;
-  --mt-muted: #6b7280;
-  --mt-faint: #9ca3af;
-  --mt-accent: #3b6fe0;
+  --mt-surface-2: #f5f7fb;
+  --mt-surface-3: #eaeef5;
+  --mt-border: rgba(30, 41, 59, 0.09);
+  --mt-border-strong: rgba(30, 41, 59, 0.18);
+  --mt-text: #0f172a;
+  --mt-text-2: #334155;
+  --mt-muted: #64748b;
+  --mt-faint: #94a3b8;
+  --mt-accent: #0284c7;
   --mt-ok: #059669;
-  --mt-warn: #c47f0a;
+  --mt-warn: #b7791f;
   --mt-hot: #e11d48;
-  --mt-rx: #2f6fdb;
-  --mt-tx: #d4782c;
-  --mt-track: rgba(15, 23, 42, 0.07);
-  --mt-shadow: 0 16px 40px -22px rgba(15, 23, 42, 0.35);
+  --mt-rx: #0284c7;
+  --mt-tx: #9333ea;
+  --mt-track: rgba(30, 41, 59, 0.08);
+  --mt-shadow: 0 18px 40px -24px rgba(15, 23, 42, 0.32);
   --mt-glass: rgba(255, 255, 255, 0.86);
 }
 
-/* 字体：正文用无衬线，数字等宽对齐；不再整页等宽字体 */
 .bb-root,
 .bsd-backdrop {
   font-family: var(--mt-font);
 }
+/* 原版里大量界面文字带 bb-mono：保持无衬线 + 等宽数字；JetBrains Mono 只给数据数字 */
 .bb-root .bb-mono,
-.bsd-backdrop .bb-mono,
-.mt-num {
+.bsd-backdrop .bb-mono {
   font-family: var(--mt-font);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
+}
+.mt-num {
+  font-family: var(--mt-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.mt-display {
+  font-family: var(--mt-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 /* ---------- 卡片 ---------- */
@@ -74,20 +106,37 @@
   min-width: 0;
   padding: 16px 16px 14px;
   border-radius: 14px;
-  background: var(--mt-surface);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mt-node) 5%, var(--mt-surface)), var(--mt-surface) 120px);
   border: 1px solid var(--mt-border);
   color: var(--mt-text);
   text-align: left;
   user-select: text;
+  overflow: hidden;
   transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+}
+/* 顶边一道这台节点在延迟光谱上的颜色 */
+.mt-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--mt-node), color-mix(in srgb, var(--mt-node) 0%, transparent) 75%);
+  opacity: 0.9;
+  pointer-events: none;
 }
 article.mt-card {
   cursor: pointer;
 }
 article.mt-card:hover {
-  border-color: var(--mt-border-strong);
-  box-shadow: var(--mt-shadow);
-  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--mt-node) 38%, var(--mt-border));
+  box-shadow: var(--mt-shadow), 0 0 0 1px color-mix(in srgb, var(--mt-node) 12%, transparent);
+  transform: translateY(-2px);
+}
+.mt-meter-pct,
+.mt-meter-detail {
+  font-family: var(--mt-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 article.mt-card:focus-visible {
   outline: 2px solid var(--mt-accent);
@@ -420,6 +469,10 @@ article.mt-card:focus-visible {
   background: #f43f5e;
 }
 
+/* 窄屏时右上角按钮会排到左边，图例挪到左下角避免重叠 */
+@media (max-width: 1240px) {
+  .mt-legend { top: auto; bottom: 14px; }
+}
 @media (max-width: 760px) {
   .mt-popover {
     left: 10px;
@@ -439,8 +492,216 @@ article.mt-card:focus-visible {
    集群总览
    ========================================================================== */
 .bb-root.is-overview {
-  background: var(--mt-bg);
+  background:
+    radial-gradient(1100px 420px at 8% -8%, rgba(45, 212, 191, 0.07), transparent 62%),
+    radial-gradient(900px 380px at 92% -14%, rgba(192, 132, 252, 0.07), transparent 60%),
+    var(--mt-bg);
   color: var(--mt-text);
+}
+.bb-root.bb-light.is-overview {
+  background:
+    radial-gradient(1100px 420px at 8% -8%, rgba(45, 212, 191, 0.1), transparent 62%),
+    radial-gradient(900px 380px at 92% -14%, rgba(192, 132, 252, 0.08), transparent 60%),
+    var(--mt-bg);
+}
+
+/* ---------- 总览顶部：实时吞吐 + 集群数字 + 延迟分布 ---------- */
+.mt-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+  padding: 22px 24px 20px;
+  border-radius: 18px;
+  border: 1px solid var(--mt-border);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mt-surface-2) 70%, transparent), color-mix(in srgb, var(--mt-surface) 85%, transparent));
+  overflow: hidden;
+}
+.mt-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--mt-spectrum);
+  opacity: 0.85;
+}
+.mt-eyebrow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mt-text-2);
+}
+.mt-eyebrow span {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--mt-faint);
+}
+.mt-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.mt-hero-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 40px;
+}
+.mt-hero-fig em {
+  display: block;
+  font-style: normal;
+  font-size: 12px;
+  color: var(--mt-muted);
+}
+.mt-hero-fig.is-rx em { color: var(--mt-rx); }
+.mt-hero-fig.is-tx em { color: var(--mt-tx); }
+.mt-hero-fig strong {
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--mt-text);
+}
+.mt-hero-fig small {
+  margin-left: 6px;
+  font-family: var(--mt-display);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--mt-muted);
+}
+.mt-hero-chart {
+  display: block;
+  width: 100%;
+  height: 72px;
+  margin-top: 4px;
+}
+.mt-hero-chart .mt-hero-grid,
+.mt-hero-chart.is-waiting line {
+  stroke: var(--mt-border);
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.mt-hero-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  min-width: 0;
+  padding-left: 26px;
+  border-left: 1px solid var(--mt-border);
+}
+.mt-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.mt-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 14px;
+}
+.mt-stat:first-child { padding-left: 0; }
+.mt-stat + .mt-stat { border-left: 1px solid var(--mt-border); }
+.mt-stat em {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--mt-muted);
+  white-space: nowrap;
+}
+.mt-stat-val {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-height: 34px;
+}
+.mt-stat-val strong {
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--mt-text);
+  white-space: nowrap;
+}
+.mt-stat-val small {
+  font-family: var(--mt-display);
+  font-size: 13px;
+  color: var(--mt-muted);
+  white-space: nowrap;
+}
+.mt-stat.is-small .mt-stat-val { align-items: center; }
+.mt-stat.is-small .mt-stat-val strong {
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: normal;
+}
+.mt-stat > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11.5px;
+  color: var(--mt-faint);
+}
+.mt-stat.is-hot > span { color: var(--mt-hot); }
+.mt-stat.is-ok > span { color: var(--mt-ok); }
+.mt-stat.is-warn .mt-stat-val strong,
+.mt-stat.is-warn > span { color: var(--mt-warn); }
+
+.mt-spectrum {
+  display: grid;
+  gap: 9px;
+}
+.mt-spectrum-bar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+}
+.mt-spectrum-bar i {
+  display: block;
+  min-width: 8px;
+  border-radius: 3px;
+}
+.mt-spectrum-bar i.is-nodata { background: var(--mt-track); }
+.mt-spectrum-bar i.is-off {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--mt-hot) 75%, transparent) 0 3px, transparent 3px 6px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mt-hot) 55%, transparent);
+}
+.mt-spectrum-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  font-size: 11.5px;
+  color: var(--mt-muted);
+}
+.mt-spectrum-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.mt-spectrum-legend span.is-zero { opacity: 0.42; }
+.mt-spectrum-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.mt-spectrum-legend .is-off i { background: var(--mt-hot); }
+.mt-spectrum-legend b {
+  font-weight: 600;
+  color: var(--mt-text);
+}
+
+@media (max-width: 1180px) {
+  .mt-hero { grid-template-columns: 1fr; gap: 20px; }
+  .mt-hero-side { padding-left: 0; padding-top: 18px; border-left: 0; border-top: 1px solid var(--mt-border); }
+}
+@media (max-width: 760px) {
+  .mt-hero { padding: 18px 16px 16px; border-radius: 16px; }
+  .mt-hero-fig strong { font-size: 34px; }
+  .mt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .mt-stat:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .mt-stat-val strong { font-size: 24px; }
 }
 .bb-root .bfo-shell {
   max-width: 1440px;
@@ -526,7 +787,7 @@ article.mt-card:focus-visible {
   bottom: -1px;
   height: 2px;
   border-radius: 2px;
-  background: var(--mt-text);
+  background: var(--mt-spectrum);
 }
 .bb-root .bfo-shell .bfo-subtab em {
   background: var(--mt-surface-3);
@@ -633,23 +894,41 @@ article.mt-card:focus-visible {
    顶栏、底栏、地球上的控件
    ========================================================================== */
 .bb-root .bb-ops-bar {
+  position: relative;
   height: 52px;
   padding: 0 16px;
   background: color-mix(in srgb, var(--mt-bg) 92%, transparent);
   border-bottom: 1px solid var(--mt-border);
   backdrop-filter: blur(14px);
 }
+/* 顶栏最上沿一道延迟光谱 */
+.bb-root .bb-ops-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--mt-spectrum);
+  opacity: 0.9;
+  pointer-events: none;
+}
 .bb-root .bb-ops-title {
   font-size: 15px;
   font-weight: 600;
   color: var(--mt-text);
 }
+/* 站名前的标记：一小段光谱条 */
 .bb-root .bb-ops-beacon {
-  width: 8px;
-  height: 8px;
-  background: var(--mt-ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mt-ok) 22%, transparent);
+  width: 15px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--mt-spectrum);
+  box-shadow: none;
+  animation: none;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 3.25px);
+  mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 3.25px);
 }
+.bb-root .bb-ops-beacon::before,
+.bb-root .bb-ops-beacon::after { display: none; }
 .bb-root .bb-seg {
   padding: 3px;
   border-radius: 10px;
@@ -665,8 +944,19 @@ article.mt-card:focus-visible {
 }
 .bb-root .bb-seg button:hover { color: var(--mt-text); }
 .bb-root .bb-seg button.is-active {
+  position: relative;
   background: var(--mt-surface-3);
   color: var(--mt-text);
+}
+.bb-root .bb-seg button.is-active::after {
+  content: "";
+  position: absolute;
+  left: 9px;
+  right: 9px;
+  bottom: 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--mt-spectrum);
 }
 .bb-root .bb-ops-center {
   gap: 8px;
@@ -810,8 +1100,7 @@ article.mt-card:focus-visible {
 
 /* 浅色模式下延迟色的文字压暗一点，保证在白底上读得清 */
 .bb-light .mt-latency-ms,
-.bb-light .mt-fleet-ms,
-.bb-light .mt-fleet-probes b { filter: brightness(0.78) saturate(1.15); }
+.bb-light .mt-fleet-cell-head b { filter: brightness(0.78) saturate(1.15); }
 
 /* 雷达左上角说明 */
 .bb-root .bb-radar-legend {
@@ -857,7 +1146,7 @@ article.mt-card:focus-visible {
    右侧节点栏
    ========================================================================== */
 .bb-root .bb-fleet-sidebar {
-  width: 340px;
+  width: 356px;
   background: var(--mt-bg);
   border-left: 1px solid var(--mt-border);
 }
@@ -937,9 +1226,9 @@ article.mt-card:focus-visible {
 
 .mt-fleet-row {
   display: grid;
-  gap: 8px;
-  padding: 12px 13px;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 12px 12px 11px;
+  border-radius: 14px;
   background: var(--mt-surface);
   border: 1px solid var(--mt-border);
   transition: border-color 0.15s ease, background 0.15s ease;
@@ -949,7 +1238,7 @@ article.mt-card:focus-visible {
   border-color: var(--mt-border-strong);
   background: var(--mt-surface-2);
 }
-.mt-fleet-row.is-down { opacity: 0.72; }
+.mt-fleet-row.is-down { background: color-mix(in srgb, var(--mt-hot) 4%, var(--mt-surface)); }
 .mt-fleet-top {
   display: flex;
   align-items: center;
@@ -961,6 +1250,12 @@ article.mt-card:focus-visible {
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: var(--mt-ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mt-ok) 18%, transparent);
+}
+.mt-fleet-dot.is-down {
+  background: var(--mt-hot);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mt-hot) 18%, transparent);
 }
 .mt-fleet-top .mt-flag { font-size: 15px; }
 .mt-fleet-top strong {
@@ -970,57 +1265,174 @@ article.mt-card:focus-visible {
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--mt-text);
 }
-.mt-fleet-ms {
-  flex: none;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.mt-fleet-probes {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.mt-fleet-probes span {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 7px;
-  background: var(--mt-surface-2);
-  font-size: 12px;
-}
-.mt-fleet-probes em { font-style: normal; color: var(--mt-faint); font-size: 11px; }
-.mt-fleet-probes b { font-weight: 600; }
-.mt-fleet-probes i { font-style: normal; font-size: 10.5px; color: var(--mt-warn); }
-.mt-fleet-bot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 11.5px;
-  color: var(--mt-muted);
-}
 .mt-fleet-group {
+  flex: none;
+  max-width: 7em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   padding: 1px 7px;
   border-radius: 6px;
   background: var(--mt-surface-3);
+  font-size: 11px;
   color: var(--mt-text-2);
 }
 .mt-fleet-open {
-  margin-left: auto;
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  border: 1px solid var(--mt-border);
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--mt-muted);
+  color: var(--mt-faint);
   cursor: pointer;
 }
-.mt-fleet-open:hover { color: var(--mt-text); border-color: var(--mt-border-strong); }
+.mt-fleet-open:hover { color: var(--mt-text); border-color: var(--mt-border); background: var(--mt-surface-3); }
+
+/* 电信 / 联通 / 移动：数字 + 最近一小时的小折线 */
+.mt-fleet-lat {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.mt-fleet-cell {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px 4px;
+  border-radius: 9px;
+  background: var(--mt-surface-2);
+  border: 1px solid var(--mt-border);
+}
+.mt-fleet-row:hover .mt-fleet-cell,
+.mt-fleet-row.is-focus .mt-fleet-cell { background: var(--mt-surface-3); }
+.mt-fleet-cell-head {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+}
+.mt-fleet-cell-head em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--mt-muted);
+  white-space: nowrap;
+}
+.mt-fleet-cell-head b {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mt-fleet-cell-head b small {
+  margin-left: 1px;
+  font-size: 9.5px;
+  font-weight: 500;
+  color: var(--mt-faint);
+}
+.mt-fleet-cell-head i {
+  font-style: normal;
+  font-size: 10px;
+  color: var(--mt-warn);
+}
+.mt-spark {
+  display: block;
+  width: 100%;
+  height: 20px;
+  overflow: visible;
+}
+.mt-spark.is-empty line {
+  stroke: var(--mt-track);
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+}
+.mt-fleet-offline {
+  font-size: 12px;
+  color: var(--mt-hot);
+}
+.mt-fleet-offline.is-muted { color: var(--mt-muted); }
+
+/* CPU / 内存小条 + 网速 */
+.mt-fleet-bot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--mt-muted);
+}
+.mt-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.mt-mini em { font-style: normal; color: var(--mt-faint); }
+.mt-mini i {
+  display: block;
+  width: 30px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--mt-track);
+  overflow: hidden;
+}
+.mt-mini i b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mt-accent);
+}
+.mt-mini.is-warn i b { background: var(--mt-warn); }
+.mt-mini.is-hot i b { background: var(--mt-hot); }
+.mt-mini > span { color: var(--mt-text-2); }
+.mt-fleet-speed {
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--mt-rx);
+}
+.mt-fleet-speed span { color: var(--mt-tx); }
+
+/* 地球上的延迟探测点（线条的起点） */
+.mt-probe-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+.mt-probe-pin i {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: 1.5px solid #f8fafc;
+  background: rgba(8, 11, 18, 0.65);
+  box-shadow: 0 0 0 3px rgba(248, 250, 252, 0.14), 0 0 12px rgba(248, 250, 252, 0.35);
+}
+.mt-probe-pin span {
+  position: absolute;
+  left: 10px;
+  top: -10px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+  background: rgba(8, 11, 18, 0.74);
+  border: 1px solid rgba(248, 250, 252, 0.16);
+  color: #e8edf5;
+  font-size: 10.5px;
+  line-height: 15px;
+  backdrop-filter: blur(6px);
+}
 
 /* ==========================================================================
    节点详情
@@ -1038,8 +1450,17 @@ article.mt-card:focus-visible {
   color: var(--mt-text);
 }
 .bsd-backdrop .bsd-header {
-  padding: 20px 24px 16px;
+  position: relative;
+  padding: 22px 24px 16px;
   border-bottom: 1px solid var(--mt-border);
+}
+.bsd-backdrop .bsd-header::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--mt-spectrum);
+  opacity: 0.85;
 }
 .bsd-backdrop .bsd-flag { font-size: 26px; }
 .bsd-backdrop .bsd-title-row { gap: 10px; }
@@ -1202,7 +1623,7 @@ article.mt-card:focus-visible {
   background: var(--mt-surface-2);
 }
 .bsd-backdrop .bsd-lt-kpi span { color: var(--mt-muted); font-size: 12px; }
-.bsd-backdrop .bsd-lt-kpi strong { color: var(--mt-text); }
+.bsd-backdrop .bsd-lt-kpi strong { color: var(--mt-text); font-family: var(--mt-display); font-size: 17px; letter-spacing: -0.01em; }
 .bsd-backdrop .bsd-carrier-row {
   border-radius: 10px;
   border: 1px solid var(--mt-border);

@@ -14,6 +14,12 @@ export function pickLatencyRows(series?: ProbePingSeries[], max = 3): ProbePingS
   return (tri.length ? tri : series).slice(0, max)
 }
 
+/** A node's mean latest latency over its carrier probes; undefined when none answered. */
+export function nodeLatency(series?: ProbePingSeries[]): number | undefined {
+  const ms = pickLatencyRows(series).map((r) => r.current_ms).filter((v) => v > 0)
+  return ms.length ? ms.reduce((a, b) => a + b, 0) / ms.length : undefined
+}
+
 const median = (xs: number[]) => {
   if (!xs.length) return 0
   const s = [...xs].sort((a, b) => a - b)
