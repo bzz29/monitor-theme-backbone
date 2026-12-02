@@ -1,12 +1,13 @@
-// The top of the cluster overview:
-//   1. four figure tiles (online, traffic this cycle, monthly cost, renewals due),
-//   2. the world map: every node city by its code, coloured by latency class, with
-//      the class counts underneath (the theme's signature piece),
-//   3. live throughput: download and upload as two lines with a crosshair readout.
-// Colour is kept for data and status; figures and labels stay in the neutral inks.
+// The top of the cluster overview, set like a poster:
+//   1. a Klein-blue band: live throughput in very large figures over its curve,
+//      the online count, and the whole fleet as a bundle of cable cross-sections
+//      (one FiberGlyph per node; click one to open that node),
+//   2. a ruled strip: traffic this cycle, monthly cost, renewals due, and the
+//      latency classes.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { LATENCY_TIERS, UNKNOWN_CSS, latencyTier } from '../monitor/latency-palette'
-import { NodeMap, type MapNode } from './NodeMap'
+import type { ProbePingSeries } from '../types'
+import { FiberGlyph } from './FiberGlyph'
 
 type Sample = { t: number; down: number; up: number }
 
@@ -138,6 +139,8 @@ export type HeroStat = {
   small?: boolean
 }
 
+export type BundleNode = { name: string; index: number; online: boolean; ping?: ProbePingSeries[] }
+
 export function FleetHero({
   down,
   up,
@@ -146,20 +149,18 @@ export function FleetHero({
   latencies,
   offline,
   nodes,
-  showOrigin,
   onOpen,
   en = false,
 }: {
   down: number
   up: number
   formatSpeed: (bytesPerSec: number) => string
+  /** The first is the online count (shown in the band); the rest go in the strip */
   stats: HeroStat[]
   /** Each online node's mean latency to its probe targets (undefined: no data yet). */
   latencies: Array<number | undefined>
   offline: number
-  nodes: MapNode[]
-  /** Draw the links from the China probe side (only when the probes are China carriers) */
-  showOrigin: boolean
+  nodes: BundleNode[]
   onOpen?: (index: number) => void
   en?: boolean
 }) {
@@ -167,6 +168,7 @@ export function FleetHero({
   const [dv, du] = splitUnit(formatSpeed(useTween(down)))
   const [uv, uu] = splitUnit(formatSpeed(useTween(up)))
   const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0
+  const [online, ...strip] = stats
 
   const counts = LATENCY_TIERS.map(() => 0)
   let noData = 0
@@ -176,18 +178,72 @@ export function FleetHero({
     else counts[LATENCY_TIERS.indexOf(tier)]++
   }
   const rows = [
-    ...LATENCY_TIERS.map((t, i) => ({ key: t.label, color: t.css, name: t.name, range: `${t.label} ms`, n: counts[i], off: false })),
+    ...LATENCY_TIERS.map((t, i) => ({ key: t.label, color: t.css, name: t.name, range: t.label, n: counts[i], off: false })),
     { key: 'nodata', color: UNKNOWN_CSS, name: en ? 'No data' : '暂无数据', range: '', n: noData, off: false },
     { key: 'off', color: UNKNOWN_CSS, name: en ? 'Offline' : '离线', range: '', n: offline, off: true },
   ].filter((r) => r.n > 0 || (r.key !== 'nodata' && r.key !== 'off'))
 
   return (
     <div className="mt-summary">
-      <div className="mt-kpis">
-        {stats.map((s) => (
-          <section className={`mt-kpi ${s.small ? 'is-small' : ''}`} key={s.label}>
+      <section className="mt-band" aria-label={en ? 'Fleet now' : '集群现状'}>
+        <div className="mt-band-main">
+          <p className="mt-band-eyebrow">
+            {en ? 'Live throughput' : '实时吞吐'}
+            <span>{minutes > 0 ? (en ? `last ${minutes} min` : `最近 ${minutes} 分钟`) : en ? 'live' : '实时'}</span>
+          </p>
+          <div className="mt-band-figures">
+            <div className="mt-band-fig">
+              <em>↓ {en ? 'Down' : '下行'}</em>
+              <strong>{dv}</strong>
+              <small>{du}</small>
+            </div>
+            <div className="mt-band-fig is-tx">
+              <em>↑ {en ? 'Up' : '上行'}</em>
+              <strong>{uv}</strong>
+              <small>{uu}</small>
+            </div>
+          </div>
+          <ThroughputChart history={history} formatSpeed={formatSpeed} en={en} />
+        </div>
+
+        <div className="mt-band-side">
+          {online && (
+            <div className="mt-band-online">
+              <em>{online.label}</em>
+              <div>
+                <strong>{online.value}</strong>
+                {online.unit && <small>{online.unit}</small>}
+              </div>
+              {online.sub && <span>{online.sub}</span>}
+            </div>
+          )}
+          <div className="mt-bundle" aria-label={en ? 'Every node as a cable cross-section' : '每台节点的光缆截面'}>
+            {nodes.map((n) => (
+              <button
+                type="button"
+                key={n.index}
+                className={`mt-bundle-item ${n.online ? '' : 'is-off'}`}
+                onClick={onOpen ? () => onOpen(n.index) : undefined}
+                title={n.name}
+              >
+                <FiberGlyph series={n.ping} online={n.online} size={46} />
+                <span>{n.name}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-band-key">
+            {en
+              ? 'Each ring is a carrier probe: colour = latency class, length = share answered in the last hour'
+              : '每一圈是一个运营商探测：颜色为延迟等级，长度为最近一小时的应答比例'}
+          </p>
+        </div>
+      </section>
+
+      <div className="mt-strip">
+        {strip.map((s) => (
+          <section className={`mt-strip-cell ${s.small ? 'is-small' : ''}`} key={s.label}>
             <h3>{s.label}</h3>
-            <div className="mt-kpi-val">
+            <div className="mt-strip-val">
               <strong>{s.value}</strong>
               {s.unit && <small>{s.unit}</small>}
             </div>
@@ -199,51 +255,29 @@ export function FleetHero({
             )}
           </section>
         ))}
-      </div>
-
-      <div className="mt-overview-row">
-        <section className="mt-panel mt-mapcard" aria-label={en ? 'Nodes on the map' : '节点分布'}>
-          <header className="mt-panel-head">
-            <h3>{en ? 'Network' : '节点分布'}</h3>
-            <span>{en ? 'coloured by mean latency to the probes' : '按到各探测目标的平均延迟着色'}</span>
-          </header>
-          <NodeMap nodes={nodes} showOrigin={showOrigin} en={en} onOpen={onOpen} />
-          <ul className="mt-map-legend">
+        <section className="mt-strip-cell mt-strip-classes">
+          <h3>{en ? 'Latency classes' : '延迟分布'}</h3>
+          <div className="mt-classes-bar" role="img" aria-label={en ? 'Nodes by latency class' : '各延迟等级的节点数'}>
+            {rows.map((r) =>
+              r.n > 0 ? (
+                <i
+                  key={r.key}
+                  className={r.off ? 'is-off' : ''}
+                  style={{ flexGrow: r.n, background: r.off ? undefined : r.color }}
+                  title={`${r.name} · ${r.n}`}
+                />
+              ) : null,
+            )}
+          </div>
+          <ul className="mt-classes-mini">
             {rows.map((r) => (
-              <li key={r.key} className={r.n ? '' : 'is-zero'}>
+              <li key={r.key} className={r.n ? '' : 'is-zero'} title={r.range ? `${r.range} ms` : r.name}>
                 <i className={r.off ? 'is-off' : ''} style={r.off ? undefined : { background: r.color }} />
-                <span>{r.name}</span>
-                {r.range && <em>{r.range}</em>}
+                {r.name}
                 <b>{r.n}</b>
               </li>
             ))}
-            {showOrigin && (
-              <li className="mt-map-legend-origin">
-                <i />
-                <span>{en ? 'China probes' : '国内探测点'}</span>
-              </li>
-            )}
           </ul>
-        </section>
-
-        <section className="mt-panel mt-throughput" aria-label={en ? 'Live throughput' : '实时吞吐'}>
-          <header className="mt-panel-head">
-            <h3>{en ? 'Live throughput' : '实时吞吐'}</h3>
-            <span>{minutes > 0 ? (en ? `last ${minutes} min` : `最近 ${minutes} 分钟`) : en ? 'live' : '实时'}</span>
-          </header>
-          <div className="mt-tp-figures">
-            <div className="mt-tp-fig">
-              <em><i className="is-rx" />{en ? 'Download' : '下行'}</em>
-              <strong>{dv}</strong>
-              <small>{du}</small>
-            </div>
-            <div className="mt-tp-fig">
-              <em><i className="is-tx" />{en ? 'Upload' : '上行'}</em>
-              <strong>{uv}</strong>
-              <small>{uu}</small>
-            </div>
-          </div>
-          <ThroughputChart history={history} formatSpeed={formatSpeed} en={en} />
         </section>
       </div>
     </div>

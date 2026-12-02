@@ -30,7 +30,7 @@ import { ProviderLogo } from '../ProviderLogo'
 import { useNetworkSpeed } from '../use-network-speed'
 import { resolveServerGeo } from './backbone-model'
 import { countryFlag, resolveCarrierProfile } from './carrier-tier'
-import { displayChainLabel, selectTriIspPingSeries } from './telemetry-widgets'
+import { displayChainLabel } from './telemetry-widgets'
 import { useBackboneUi } from './backbone-i18n'
 import { openServerDetail } from '../server-detail-route'
 
@@ -516,16 +516,7 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
         en={lang === 'en'}
         offline={servers.length - summary.onlineCount}
         latencies={servers.filter((s) => s.online).map((s) => nodeLatency(s.ping))}
-        nodes={enriched.map((e) => ({
-          code: e.geo.code,
-          city: lang === 'en' ? e.geo.city : e.geo.cityZh,
-          coords: e.geo.coords,
-          online: !!e.server.online,
-          ms: nodeLatency(e.server.ping),
-          name: labelFor(e),
-          index: e.index,
-        }))}
-        showOrigin={servers.some((s) => selectTriIspPingSeries(s.ping ?? []).length > 0)}
+        nodes={enriched.map((e) => ({ name: labelFor(e), index: e.index, online: !!e.server.online, ping: e.server.ping }))}
         onOpen={(index) => openServerDetail(index)}
         stats={(() => {
           const en = lang === 'en'

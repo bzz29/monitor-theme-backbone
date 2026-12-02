@@ -134,13 +134,25 @@ async function pumpHistory() {
   try {
     for (let attempt = 0; ; attempt++) {
       if (job.signal?.aborted) throw aborted()
+      // History requests go one at a time, so one that never answers would stall
+      // every later one (the side panel's 电信 / 联通 / 移动 latency included):
+      // give each attempt 15 s.
+      const timeout = new AbortController()
+      const timer = window.setTimeout(() => timeout.abort(), 15_000)
+      const onAbort = () => timeout.abort()
+      job.signal?.addEventListener('abort', onAbort)
       try {
-        job.resolve(await getJson<MonitorHistory>(job.path, job.signal))
+        job.resolve(await getJson<MonitorHistory>(job.path, timeout.signal))
         break
       } catch (cause) {
+        if (job.signal?.aborted) throw cause
         const refused = cause instanceof HttpError && cause.status === 503
-        if (!refused || attempt >= (job.urgent ? 4 : 2)) throw cause
+        const timedOut = timeout.signal.aborted
+        if ((!refused && !timedOut) || attempt >= (job.urgent ? 4 : 2)) throw cause
         await sleep(800 * 2 ** attempt + Math.random() * 600)
+      } finally {
+        window.clearTimeout(timer)
+        job.signal?.removeEventListener('abort', onAbort)
       }
     }
   } catch (cause) {
@@ -187,6 +199,8 @@ async function runPingRound() {
             false,
           )
           pingByNode.set(node.id, buildPingSeries(history, LIVE_PING_SPEC, isp))
+          // The first round shows each node as soon as its figures land
+          if (firstPingRound) publish()
         } catch {
           // Keep the previous round's figures for this node.
         }
