@@ -1472,6 +1472,7 @@ export function BackboneGlobe3D({
       // Lane width is kept roughly constant on screen across zoom levels
       const flowScale = 1 / Math.pow(Math.max(1, camStateRef.current.targetZoom), 0.7)
       const specs: FlowRouteSpec[] = []
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
       for (const v of visibleRoutes) {
         const path = composeRoutePath(network, v.corridor.realWaypoints, edgeSamples)
         if (path.length < 2) continue
@@ -1486,6 +1487,33 @@ export function BackboneGlobe3D({
             8) /
           1_000_000
         const dim = hasFocus && !v.isHov && !v.isActive
+
+        // monitor 主题：粒子下面垫一条细的线路线（屏幕上宽度恒定，带深色描边），在亮色陆地和蓝色海面上都看得清
+        const routeHex = v.isFault
+          ? 0xf43f5e
+          : routeLatencyHex(
+              [...v.corridor.allStationIds].map((id) => g.stationMap.get(id)),
+              v.corridor.fiber.measured ? v.corridor.fiber.latencyMs : undefined,
+            )
+        const focusTrack = v.isHov || v.isActive
+        const trackPts = pts.map((p) => p.clone().setLength(GLOBE_RADIUS + 0.3))
+        const casing = buildGlowLine(trackPts, {
+          color: 0x02060d,
+          opacity: (dim ? 0.2 : 0.55) * lensArcOpacityScale,
+          width: focusTrack ? 12 : 10,
+          spacing: 1e6, speed: 0, phase: 0, dashed: false, fade: false, pixelRatio,
+        })
+        const track = buildGlowLine(trackPts, {
+          color: routeHex,
+          opacity: (focusTrack ? 1 : dim ? 0.22 : 0.72) * lensArcOpacityScale,
+          width: focusTrack ? 9 : 7,
+          spacing: v.isFault ? 3 : 1e6, speed: 0, phase: 0, dashed: v.isFault, fade: false, pixelRatio,
+        })
+        casing.mesh.renderOrder = 4
+        track.mesh.renderOrder = 5
+        shaderMats.push(casing.material, track.material)
+        group.add(casing.mesh, track.mesh)
+
         if (v.isFault) {
           // A broken link stalls: sparse, slow red packets that never get anywhere fast
           specs.push({
@@ -1497,11 +1525,7 @@ export function BackboneGlobe3D({
         const carrierHexes = prof.carriers.slice(0, 3).map((cc) => parseInt(cc.color.replace('#', ''), 16))
         const triLanes = v.isActive && carrierHexes.length >= 2
         // monitor 主题：原版的线路与粒子不变，颜色改为这条线所连节点的实测延迟（与图例一致）
-        const latencyHexForRoute = routeLatencyHex(
-          [...v.corridor.allStationIds].map((id) => g.stationMap.get(id)),
-          v.corridor.fiber.measured ? v.corridor.fiber.latencyMs : undefined,
-        )
-        const colors = triLanes ? carrierHexes : [latencyHexForRoute]
+        const colors = triLanes ? carrierHexes : [routeHex]
         // Speed encodes route efficiency: effective signal velocity as a share of c (detours crawl, direct routes glide)
         const { percentC } = opticalVelocity(v.corridor.fiber.distanceKm, v.corridor.fiber.latencyMs)
         const efficiency = Math.min(1.25, Math.max(0.45, (percentC || 60) / 60))
@@ -1511,11 +1535,11 @@ export function BackboneGlobe3D({
           colors,
           lanes: triLanes ? carrierHexes.length : 1,
           trainSize: v.isActive ? 5 : 4,
-          alpha: (v.isActive ? 0.95 : v.isHov ? 0.9 : dim ? 0.28 : 0.72) * lensArcOpacityScale,
+          alpha: (v.isActive ? 0.95 : v.isHov ? 0.95 : dim ? 0.3 : 0.9) * lensArcOpacityScale,
           speed: 12 * efficiency,
           reverseFrac: 0.3,
           spread: (v.isActive ? 2.3 : 1.25) * flowScale,
-          size: v.isActive ? 3.0 : 2.4,
+          size: v.isActive ? 3.0 : v.isHov ? 3.0 : 2.8,
           seed: v.corridor.corridorKey,
         })
       }

@@ -19,6 +19,8 @@ export type GlowLineOptions = {
   /** Dashed and without pulses: the probe is timing out */
   dashed: boolean
   pixelRatio: number
+  /** Fade from faint at the start to full at the end (default); false for an even line */
+  fade?: boolean
 }
 
 const vertexShader = /* glsl */ `
@@ -58,6 +60,7 @@ const fragmentShader = /* glsl */ `
   uniform float uRate;
   uniform float uPhase;
   uniform float uDashed;
+  uniform float uFade;
   varying float vSide;
   varying float vT;
 
@@ -65,8 +68,8 @@ const fragmentShader = /* glsl */ `
     float d = abs(vSide);
     float core = 1.0 - smoothstep(0.14, 0.3, d);
     float halo = exp(-d * d * 6.0) * (1.0 - smoothstep(0.7, 1.0, d));
-    // Fainter where it leaves the probe target, full where it lands on the node
-    float body = uOpacity * (0.35 + 0.65 * vT) * smoothstep(0.0, 0.03, vT);
+    // Fainter where it leaves the probe target, full where it lands on the node (unless even)
+    float body = uOpacity * mix(1.0, (0.35 + 0.65 * vT) * smoothstep(0.0, 0.03, vT), uFade);
     float pulse = 0.0;
     if (uDashed > 0.5) {
       body *= step(0.45, fract(vT * uPulses * 7.0));
@@ -131,6 +134,7 @@ export function buildGlowLine(points: THREE.Vector3[], opts: GlowLineOptions): {
       uRate: { value: rate },
       uPhase: { value: opts.phase },
       uDashed: { value: opts.dashed ? 1 : 0 },
+      uFade: { value: opts.fade === false ? 0 : 1 },
       uWidth: { value: opts.width },
       uPixelRatio: { value: opts.pixelRatio },
       uResolution: { value: new THREE.Vector2(1280, 760) },

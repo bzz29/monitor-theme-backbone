@@ -1056,7 +1056,8 @@ export function BackboneMap({
           strokeFannedStrand(ctx, pts, 0)
           ctx.restore()
         } else if (!isActive) {
-          const isRealChain = fiber.chainNames.length > 0
+          // monitor 没有转发链数据：所有线路都按原版「真实链路」的醒目样式画（更粗、带流光），否则全是 0.85px 的淡线
+          const isRealChain = true
           const drawPts = (allFlow || isHov) ? (elevatedFiberMap.get(fiber.id) || pts) : pts
           const focusGlow = isHov ? 1 : allFlow && isRealChain ? 0.85 : isRealChain ? 0.56 : 0.3
           const dimFactor = (hovFid || hovSid) && !isHov ? 0.45 : 1
@@ -1083,10 +1084,15 @@ export function BackboneMap({
             strokeFannedStrand(ctx, drawPts, 0)
           }
 
+          const mainWidth = isHov ? 2.1 : isRealChain ? (allFlow ? 1.55 : 1.15) : 0.85
+          // Dark edge under the line so it reads on bright land and on the sea alike
+          ctx.strokeStyle = `rgba(2, 6, 13, ${(0.5 * dimFactor).toFixed(3)})`
+          ctx.lineWidth = mainWidth + 2.2
+          strokeFannedStrand(ctx, drawPts, 0)
           ctx.strokeStyle = isHov
             ? '#f0f9ff'
             : `rgba(${palette.rgb}, ${(focusGlow * dimFactor).toFixed(3)})`
-          ctx.lineWidth = isHov ? 2.1 : isRealChain ? (allFlow ? 1.55 : 1.15) : 0.85
+          ctx.lineWidth = mainWidth
           strokeFannedStrand(ctx, drawPts, 0)
 
           // In "全网流光" mode or when hovering a server/fiber, stream luminous colored comets across ALL real forward chains!
