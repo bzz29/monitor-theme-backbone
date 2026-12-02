@@ -5,7 +5,7 @@
 // line that is always 180 ms still shows which minutes were slower than that.
 import type { ProbePingSeries } from '../types'
 import { selectTriIspPingSeries } from '../backbone/telemetry-widgets'
-import { DOWN_CSS, latencyCss } from '../monitor/latency-palette'
+import { CRITICAL_CSS, latencyCss } from '../monitor/latency-palette'
 
 /** The three carriers when the probes name them, else the first three probes. */
 export function pickLatencyRows(series?: ProbePingSeries[], max = 3): ProbePingSeries[] {
@@ -57,7 +57,7 @@ export function LatencyStrip({ series, className = '', max = 3 }: { series?: Pro
               {row.buckets.map((b, i) => {
                 const empty = b.ms === 0 && b.loss === 0
                 const down = b.ms === 0 && b.loss > 0
-                const color = down ? DOWN_CSS : latencyCss(b.ms)
+                const color = down ? CRITICAL_CSS : latencyCss(b.ms)
                 return (
                   <i
                     key={i}
@@ -67,7 +67,7 @@ export function LatencyStrip({ series, className = '', max = 3 }: { series?: Pro
                 )
               })}
             </span>
-            <span className="mt-latency-ms mt-num" style={{ color: latencyCss(row.current_ms) }}>{msText(row)}</span>
+            <span className="mt-latency-ms mt-num"><i className="mt-class-dot" style={{ background: latencyCss(row.current_ms) }} />{msText(row)}</span>
             <span className={`mt-latency-loss mt-num ${row.loss_pct >= 5 ? 'is-hot' : row.loss_pct > 0 ? 'is-warn' : ''}`}>
               {row.loss_pct > 0 ? `${row.loss_pct < 1 ? row.loss_pct.toFixed(1) : Math.round(row.loss_pct)}%` : '0%'}
             </span>

@@ -1,7 +1,7 @@
 // The last hour of one probe as a small line: gaps where nothing answered, a
 // red tick under each slot that lost packets. The vertical scale never shrinks
 // below a few ms, so a steady 180 ms line stays flat instead of magnifying noise.
-import { DOWN_CSS } from '../monitor/latency-palette'
+import { CRITICAL_CSS } from '../monitor/latency-palette'
 
 type Bucket = { ms: number; loss: number }
 
@@ -55,7 +55,7 @@ export function Sparkline({ buckets, color, height = 22, className = '' }: { buc
       <path d={line} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       {buckets.map((b, i) =>
         b.loss > 0 ? (
-          <rect key={i} x={x(i) - lossW / 2} y={H - 2} width={lossW * 0.8} height="2" fill={DOWN_CSS} opacity={Math.min(1, 0.35 + b.loss / 50)} />
+          <rect key={i} x={x(i) - lossW / 2} y={H - 2} width={lossW * 0.8} height="2" fill={CRITICAL_CSS} opacity={Math.min(1, 0.35 + b.loss / 50)} />
         ) : null,
       )}
     </svg>

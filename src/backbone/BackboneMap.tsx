@@ -1041,17 +1041,17 @@ export function BackboneMap({
           for (let s = 1; s <= 4; s++) {
             const sign = s % 2 === 0 ? 1 : -1
             const tier = Math.ceil(s / 2)
-            ctx.strokeStyle = `rgba(244, 63, 94, ${s <= 2 ? 0.48 : 0.28})`
+            ctx.strokeStyle = `rgba(137, 135, 129, ${s <= 2 ? 0.48 : 0.28})`
             ctx.lineWidth = 0.95
             strokeFannedStrand(ctx, pts, sign * tier * 5.6 * Math.min(1.4, cam.zoom))
           }
-          ctx.strokeStyle = 'rgba(244, 63, 94, 0.42)'
+          ctx.strokeStyle = 'rgba(137, 135, 129, 0.42)'
           ctx.lineWidth = isHov ? 7.2 : 5.2
           strokeFannedStrand(ctx, pts, 0)
           ctx.save()
           ctx.setLineDash([6, 5])
           ctx.lineDashOffset = -(now * 0.028) % 11
-          ctx.strokeStyle = isHov ? '#fff1f2' : '#fb7185'
+          ctx.strokeStyle = isHov ? '#f0efec' : '#a9a7a0'
           ctx.lineWidth = isHov ? 2.2 : 1.65
           strokeFannedStrand(ctx, pts, 0)
           ctx.restore()

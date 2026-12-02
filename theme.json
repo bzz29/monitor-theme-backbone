@@ -2,7 +2,7 @@
   "name": "光缆 · 全球骨干网 3D",
   "short": "backbone",
   "description": "3D 昼夜地球、星环延迟雷达、长周期晚高峰分析与实时访客线路。",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "bzz29",
   "url": "https://github.com/bzz29/monitor-theme-backbone",
   "config": [

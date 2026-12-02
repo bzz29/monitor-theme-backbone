@@ -27,7 +27,7 @@ import {
 } from 'lucide-react'
 import type { ProbePayload, ThemeName } from '../types'
 import { ProviderLogo } from '../ProviderLogo'
-import { LATENCY_GRADIENT, latencyCss } from '../monitor/latency-palette'
+import { LATENCY_TIERS, latencyCss } from '../monitor/latency-palette'
 import { NodeInfoPopover } from '../ui/NodeCard'
 import { FleetRow } from '../ui/FleetRow'
 import { applyAppearance, useRuntimeAdminUrl } from '../use-probe'
@@ -532,18 +532,18 @@ export default function BackboneApp({
           {/* ALL NOMINAL 原本只表示「没有沙盘断缆」；有节点离线时如实提示 */}
           <span className={`bb-ops-status ${cutIds.size > 0 || error || offlineCount > 0 ? 'is-sandbox' : ''}`}>
             {error
-              ? 'RECONNECTING'
+              ? lang === 'en' ? 'Reconnecting' : '正在重连'
               : fromSnapshot
-                ? 'SNAPSHOT CACHE'
+                ? lang === 'en' ? 'Cached snapshot' : '缓存数据'
                 : cutIds.size > 0
                   ? `SANDBOX · ${cutIds.size} CUT`
                   : offlineCount > 0
-                    ? `${offlineCount} OFFLINE`
-                    : 'ALL NOMINAL'}
+                    ? lang === 'en' ? `${offlineCount} offline` : `${offlineCount} 台离线`
+                    : lang === 'en' ? 'All online' : '全部在线'}
           </span>
           <span className="bb-ops-div">·</span>
           <span>
-            <b>{graph.realStationCount - offlineCount}</b>/{graph.realStationCount} ON
+            <b>{graph.realStationCount - offlineCount}</b>/{graph.realStationCount} {lang === 'en' ? 'online' : '在线'}
           </span>
           <span className="bb-ops-div bb-ops-cpu-part">·</span>
           <span className="bb-ops-cpu-part">CPU {avgCpuPct}%</span>
@@ -871,12 +871,13 @@ export default function BackboneApp({
           {isMapStage && (
             <div className="mt-legend" aria-label={lang === 'en' ? 'Latency colour scale' : '延迟色阶'}>
               <span className="mt-legend-title">{lang === 'en' ? 'Latency' : '延迟'}</span>
-              <span className="mt-legend-scale">
-                <i style={{ background: LATENCY_GRADIENT }} />
-                <span className="mt-legend-ticks">
-                  <em>0</em><em>100</em><em>200</em><em>260+ ms</em>
+              {LATENCY_TIERS.map((t) => (
+                <span className="mt-legend-item" key={t.label} title={t.name}>
+                  <i style={{ background: t.css }} />
+                  {t.label}
                 </span>
-              </span>
+              ))}
+              <span className="mt-legend-unit">ms</span>
               <span className="mt-legend-down"><i />{lang === 'en' ? 'Offline' : '离线'}</span>
             </div>
           )}

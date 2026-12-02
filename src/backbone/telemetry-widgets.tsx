@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { probeSeriesColor } from '../monitor/series-palette'
 import type { ProbePingSeries, ProbeUnlock } from '../types'
 import { primaryPing } from '../ping-groups'
 import type { BackboneStation } from './backbone-model'
@@ -177,11 +178,7 @@ function buildHorizontalBezierPath(pts: Array<{ x: number; y: number }>): string
 }
 
 function seriesStrokeColor(s: ProbePingSeries, idx: number): string {
-  const hint = `${s.isp || ''} ${s.label || ''}`
-  if (/电信|ct|telecom/i.test(hint)) return '#38bdf8'
-  if (/联通|cu|unicom/i.test(hint)) return '#a78bfa'
-  if (/移动|cm|mobile/i.test(hint)) return '#e8c47a'
-  return ['#38bdf8', '#a78bfa', '#e8c47a'][idx % 3]
+  return probeSeriesColor(`${s.isp || ''} ${s.label || ''}`, idx)
 }
 
 /**

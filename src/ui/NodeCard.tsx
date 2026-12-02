@@ -2,7 +2,7 @@
 // usage bars, throughput and totals, latency to the probe targets, and what it
 // costs. Shared by the overview grid and the card that opens when a node is
 // clicked on the globe, map or radar.
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, X } from 'lucide-react'
 import type { ProbeServer } from '../types'
 import { useNetworkSpeed } from '../use-network-speed'
@@ -12,15 +12,10 @@ import { computeRemainingValue, formatMoney } from '../value'
 import { money } from '../money'
 import { flagOf, pct, secondsSince, shortDuration } from './format'
 import { Meter } from './Meter'
-import { LatencyStrip, nodeLatency } from './LatencyStrip'
-import { DOWN_CSS, latencyCss } from '../monitor/latency-palette'
+import { LatencyStrip } from './LatencyStrip'
 
 type Lang = 'zh' | 'en'
 
-/** The node's colour on the latency spectrum, as the globe draws its lines. */
-function accentOf(server: ProbeServer): CSSProperties {
-  return { ['--mt-node' as string]: server.online ? latencyCss(nodeLatency(server.ping)) : DOWN_CSS } as CSSProperties
-}
 
 function expiryText(server: ProbeServer, en: boolean): { text: string; tone: '' | 'is-warn' | 'is-hot' } | null {
   if (isPermanent(server)) return { text: en ? 'Lifetime' : '永久', tone: '' }
@@ -138,7 +133,7 @@ export function NodeCard({ server, index, lang = 'zh', onOpen }: { server: Probe
     }
   }
   return (
-    <article className={`mt-card ${server.online ? '' : 'is-offline'}`} style={accentOf(server)} role="button" tabIndex={0} onClick={onOpen} onKeyDown={onKey}>
+    <article className={`mt-card ${server.online ? '' : 'is-offline'}`} role="button" tabIndex={0} onClick={onOpen} onKeyDown={onKey}>
       <NodeCardHeader server={server} index={index} en={lang === 'en'} />
       <NodeCardBody server={server} lang={lang} />
     </article>
@@ -149,7 +144,7 @@ export function NodeCard({ server, index, lang = 'zh', onOpen }: { server: Probe
 export function NodeInfoPopover({ server, index, lang = 'zh', onOpen, onClose }: { server: ProbeServer; index: number; lang?: Lang; onOpen: () => void; onClose: () => void }) {
   const en = lang === 'en'
   return (
-    <div className="mt-popover mt-card" style={accentOf(server)} role="dialog" aria-label={server.name}>
+    <div className="mt-popover mt-card" role="dialog" aria-label={server.name}>
       <NodeCardHeader
         server={server}
         index={index}

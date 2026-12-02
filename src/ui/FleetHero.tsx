@@ -1,8 +1,10 @@
-// The top of the cluster overview: live throughput with the last few minutes
-// drawn under it, the fleet's figures, and how the nodes spread across the
-// latency spectrum (the same colours the globe's lines use).
-import { useEffect, useState } from 'react'
-import { LATENCY_TIERS, latencyTier } from '../monitor/latency-palette'
+// The top of the cluster overview, in three calm pieces:
+//   1. four figure tiles (online, traffic this cycle, monthly cost, renewals due),
+//   2. live throughput: download and upload as two lines with a crosshair readout,
+//   3. latency classes: how many nodes are good / fair / slow / poor right now.
+// Colour is kept for data and status; figures and labels stay in the neutral inks.
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { LATENCY_TIERS, UNKNOWN_CSS, latencyTier } from '../monitor/latency-palette'
 
 type Sample = { t: number; down: number; up: number }
 
@@ -23,42 +25,116 @@ function useThroughputHistory(down: number, up: number): Sample[] {
   return samples
 }
 
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Eases a figure to its new value over ~450 ms instead of jumping. */
+function useTween(value: number): number {
+  const [shown, setShown] = useState(value)
+  const from = useRef(value)
+  useEffect(() => {
+    if (reducedMotion() || !Number.isFinite(value)) {
+      from.current = value
+      setShown(value)
+      return
+    }
+    const start = performance.now()
+    const a = from.current
+    let raf = 0
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / 450)
+      const e = 1 - Math.pow(1 - k, 3)
+      const v = a + (value - a) * e
+      from.current = v
+      setShown(v)
+      if (k < 1) raf = requestAnimationFrame(step)
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [value])
+  return shown
+}
+
 function splitUnit(text: string): [string, string] {
   const i = text.lastIndexOf(' ')
   return i > 0 ? [text.slice(0, i), text.slice(i + 1)] : [text, '']
 }
 
-function ThroughputChart({ history }: { history: Sample[] }) {
+function clock(t: number): string {
+  const d = new Date(t)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+}
+
+function ThroughputChart({ history, formatSpeed, en }: { history: Sample[]; formatSpeed: (b: number) => string; en: boolean }) {
   const W = 600
-  const H = 72
+  const H = 120
+  const [hover, setHover] = useState<number | null>(null)
+  const box = useRef<SVGSVGElement>(null)
   if (history.length < 2) {
     return (
-      <svg className="mt-hero-chart is-waiting" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-        <line x1="0" x2={W} y1={H - 1} y2={H - 1} />
-      </svg>
+      <div className="mt-chart is-waiting">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+          <line className="mt-chart-base" x1="0" x2={W} y1={H - 1} y2={H - 1} />
+        </svg>
+        <span>{en ? 'Collecting the first samples…' : '正在采集最初的数据…'}</span>
+      </div>
     )
   }
-  const max = Math.max(1, ...history.map((s) => Math.max(s.down, s.up))) * 1.12
+  const max = Math.max(1, ...history.map((s) => Math.max(s.down, s.up))) * 1.15
   const x = (i: number) => (i / (history.length - 1)) * W
-  const y = (v: number) => H - 2 - (v / max) * (H - 6)
+  const y = (v: number) => H - 2 - (v / max) * (H - 8)
   const path = (key: 'down' | 'up') => history.map((s, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(s[key]).toFixed(1)}`).join('')
   const down = path('down')
-  const x0 = x(0).toFixed(1)
+  const onMove = (e: PointerEvent<SVGSVGElement>) => {
+    const r = box.current?.getBoundingClientRect()
+    if (!r || r.width <= 0) return
+    const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))
+    setHover(Math.round(f * (history.length - 1)))
+  }
+  const idx = hover !== null ? Math.min(hover, history.length - 1) : null
+  const h = idx !== null ? history[idx] : null
+  const hx = idx !== null ? (idx / (history.length - 1)) * 100 : 0
   return (
-    <svg className="mt-hero-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-      {[0.25, 0.5, 0.75].map((f) => (
-        <line key={f} className="mt-hero-grid" x1="0" x2={W} y1={(H * f).toFixed(1)} y2={(H * f).toFixed(1)} />
-      ))}
-      <path d={`${down}L${W} ${H}L${x0} ${H}Z`} fill="var(--mt-rx)" fillOpacity="0.2" />
-      <path d={down} fill="none" stroke="var(--mt-rx)" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
-      <path d={path('up')} fill="none" stroke="var(--mt-tx)" strokeWidth="2" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />
-    </svg>
+    <div className="mt-chart">
+      <svg
+        ref={box}
+        viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
+        role="img"
+        aria-label={en ? 'Throughput over the last minutes' : '最近几分钟的吞吐'}
+        onPointerMove={onMove}
+        onPointerLeave={() => setHover(null)}
+      >
+        {[0.25, 0.5, 0.75].map((f) => (
+          <line key={f} className="mt-chart-grid" x1="0" x2={W} y1={(H * f).toFixed(1)} y2={(H * f).toFixed(1)} />
+        ))}
+        <line className="mt-chart-base" x1="0" x2={W} y1={H - 1} y2={H - 1} />
+        <path className="mt-chart-area" d={`${down}L${W} ${H}L0 ${H}Z`} />
+        <path className="mt-chart-line is-rx" d={down} />
+        <path className="mt-chart-line is-tx" d={path('up')} />
+      </svg>
+      {h && (
+        <>
+          <i className="mt-chart-cross" style={{ left: `${hx}%` }} />
+          <div className={`mt-chart-tip ${hx > 70 ? 'is-left' : ''}`} style={{ left: `${hx}%` }}>
+            <time>{clock(h.t)}</time>
+            <span><i className="is-rx" />{en ? 'Down' : '下行'} <b>{formatSpeed(h.down)}</b></span>
+            <span><i className="is-tx" />{en ? 'Up' : '上行'} <b>{formatSpeed(h.up)}</b></span>
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
-/** A flat colour tile; plain is the page surface. */
-export type HeroColor = 'green' | 'yellow' | 'violet' | 'pink' | 'amber' | 'plain'
-export type HeroStat = { label: string; value: string; unit?: string; sub?: string; color?: HeroColor; small?: boolean }
+export type HeroStat = {
+  label: string
+  value: string
+  unit?: string
+  sub?: string
+  /** A status dot before the sub line */
+  status?: 'good' | 'warning' | 'critical'
+  small?: boolean
+}
 
 export function FleetHero({
   down,
@@ -79,8 +155,8 @@ export function FleetHero({
   en?: boolean
 }) {
   const history = useThroughputHistory(down, up)
-  const [dv, du] = splitUnit(formatSpeed(down))
-  const [uv, uu] = splitUnit(formatSpeed(up))
+  const [dv, du] = splitUnit(formatSpeed(useTween(down)))
+  const [uv, uu] = splitUnit(formatSpeed(useTween(up)))
   const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0
 
   const counts = LATENCY_TIERS.map(() => 0)
@@ -91,76 +167,78 @@ export function FleetHero({
     else counts[LATENCY_TIERS.indexOf(tier)]++
   }
   const total = latencies.length + offline
+  const rows = [
+    ...LATENCY_TIERS.map((t, i) => ({ key: t.label, color: t.css, name: t.name, range: `${t.label} ms`, n: counts[i], off: false })),
+    { key: 'nodata', color: UNKNOWN_CSS, name: en ? 'No data' : '暂无数据', range: '', n: noData, off: false },
+    { key: 'off', color: UNKNOWN_CSS, name: en ? 'Offline' : '离线', range: '', n: offline, off: true },
+  ].filter((r) => r.n > 0 || (r.key !== 'nodata' && r.key !== 'off'))
 
   return (
-    <section className="mt-hero" aria-label={en ? 'Fleet summary' : '集群概况'}>
-      <div className="mt-hero-main">
-        <div className="mt-eyebrow">
-          {en ? 'Live throughput' : '实时吞吐'}
-          <span>{minutes > 0 ? (en ? `last ${minutes} min` : `最近 ${minutes} 分钟`) : en ? 'collecting…' : '采集中…'}</span>
-        </div>
-        <div className="mt-hero-figures">
-          <div className="mt-hero-fig is-rx">
-            <em>↓ {en ? 'Down' : '下行'}</em>
-            <strong className="mt-display">{dv}</strong>
-            <small>{du}</small>
-          </div>
-          <div className="mt-hero-fig is-tx">
-            <em>↑ {en ? 'Up' : '上行'}</em>
-            <strong className="mt-display">{uv}</strong>
-            <small>{uu}</small>
-          </div>
-        </div>
-        <ThroughputChart history={history} />
+    <div className="mt-summary">
+      <div className="mt-kpis">
+        {stats.map((s) => (
+          <section className={`mt-kpi ${s.small ? 'is-small' : ''}`} key={s.label}>
+            <h3>{s.label}</h3>
+            <div className="mt-kpi-val">
+              <strong>{s.value}</strong>
+              {s.unit && <small>{s.unit}</small>}
+            </div>
+            {s.sub && (
+              <p title={s.sub}>
+                {s.status && <i className={`mt-status-dot is-${s.status}`} />}
+                {s.sub}
+              </p>
+            )}
+          </section>
+        ))}
       </div>
 
-      <div className="mt-hero-side">
-        <div className="mt-stats">
-          {stats.map((s) => (
-            <div className={`mt-stat is-${s.color ?? 'plain'} ${s.small ? 'is-small' : ''}`} key={s.label}>
-              <em>{s.label}</em>
-              <div className="mt-stat-val">
-                <strong className="mt-display">{s.value}</strong>
-                {s.unit && <small>{s.unit}</small>}
-              </div>
-              {s.sub && <span title={s.sub}>{s.sub}</span>}
+      <div className="mt-overview-row">
+        <section className="mt-panel mt-throughput" aria-label={en ? 'Live throughput' : '实时吞吐'}>
+          <header className="mt-panel-head">
+            <h3>{en ? 'Live throughput' : '实时吞吐'}</h3>
+            <span>{minutes > 0 ? (en ? `last ${minutes} min` : `最近 ${minutes} 分钟`) : en ? 'live' : '实时'}</span>
+          </header>
+          <div className="mt-tp-figures">
+            <div className="mt-tp-fig">
+              <em><i className="is-rx" />{en ? 'Download' : '下行'}</em>
+              <strong>{dv}</strong>
+              <small>{du}</small>
             </div>
-          ))}
-        </div>
-
-        <div className="mt-spectrum">
-          <div className="mt-eyebrow">
-            {en ? 'Latency spectrum' : '延迟分布'}
-            <span>{en ? 'mean of each node’s probes' : '每台节点到各探测目标的平均延迟'}</span>
+            <div className="mt-tp-fig">
+              <em><i className="is-tx" />{en ? 'Upload' : '上行'}</em>
+              <strong>{uv}</strong>
+              <small>{uu}</small>
+            </div>
           </div>
-          <div className="mt-spectrum-bar" role="img" aria-label={en ? 'Nodes by latency band' : '各延迟区间的节点数'}>
-            {LATENCY_TIERS.map((t, i) =>
-              counts[i] > 0 ? (
-                <i key={t.label} style={{ flexGrow: counts[i], background: t.css }} title={`${t.label} ms · ${counts[i]}`} />
+          <ThroughputChart history={history} formatSpeed={formatSpeed} en={en} />
+        </section>
+
+        <section className="mt-panel mt-classes" aria-label={en ? 'Latency classes' : '延迟分布'}>
+          <header className="mt-panel-head">
+            <h3>{en ? 'Latency' : '延迟分布'}</h3>
+            <span>{en ? 'mean to each node’s probes' : '各节点到探测目标的平均延迟'}</span>
+          </header>
+          <div className="mt-classes-bar" role="img" aria-label={en ? 'Nodes by latency class' : '各延迟等级的节点数'}>
+            {rows.map((r) =>
+              r.n > 0 ? (
+                <i key={r.key} className={r.off ? 'is-off' : ''} style={{ flexGrow: r.n, background: r.off ? undefined : r.color }} title={`${r.name} · ${r.n}`} />
               ) : null,
             )}
-            {noData > 0 && <i className="is-nodata" style={{ flexGrow: noData }} title={`${en ? 'No data' : '暂无数据'} · ${noData}`} />}
-            {offline > 0 && <i className="is-off" style={{ flexGrow: offline }} title={`${en ? 'Offline' : '离线'} · ${offline}`} />}
-            {total === 0 && <i className="is-nodata" style={{ flexGrow: 1 }} />}
+            {total === 0 && <i style={{ flexGrow: 1 }} />}
           </div>
-          <div className="mt-spectrum-legend mt-num">
-            {LATENCY_TIERS.map((t, i) => (
-              <span key={t.label} className={counts[i] ? '' : 'is-zero'}>
-                <i style={{ background: t.css }} />
-                {t.label}
-                <b>{counts[i]}</b>
-              </span>
+          <ul className="mt-classes-list">
+            {rows.map((r) => (
+              <li key={r.key} className={r.n ? '' : 'is-zero'}>
+                <i className={r.off ? 'is-off' : ''} style={r.off ? undefined : { background: r.color }} />
+                <span>{r.name}</span>
+                <em>{r.range}</em>
+                <b>{r.n}</b>
+              </li>
             ))}
-            {offline > 0 && (
-              <span className="is-off">
-                <i />
-                {en ? 'Offline' : '离线'}
-                <b>{offline}</b>
-              </span>
-            )}
-          </div>
-        </div>
+          </ul>
+        </section>
       </div>
-    </section>
+    </div>
   )
 }

@@ -17,9 +17,9 @@ const station = (id, ping, over = {}) => ({
 
 const firstThree = (series) => (series ?? []).slice(0, 3)
 
-test('latency colours run cool to warm; no reading and offline have their own colours', () => {
-  assert.equal(latencyTier(30).label, '<50')
-  assert.equal(latencyTier(120).label, '100–150')
+test('latency classes run good to poor; no reading and offline share the neutral grey', () => {
+  assert.equal(latencyTier(30).label, '<100')
+  assert.equal(latencyTier(120).label, '100–180')
   assert.equal(latencyTier(900).label, '260+')
   assert.equal(latencyTier(0), null)
   assert.equal(latencyCss(undefined), UNKNOWN_CSS)

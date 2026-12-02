@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SERIES, probeSeriesColor } from '../monitor/series-palette'
 import {
   Activity,
   ArrowDown,
@@ -186,10 +187,7 @@ interface SeriesHistoryPayload {
 
 function seriesColor(s: ProbePingSeries, idx: number): { stroke: string; name: string } {
   const hint = `${s.isp || ''} ${s.label || ''}`
-  if (/电信|ct|telecom/i.test(hint)) return { stroke: '#38bdf8', name: s.label || '电信' }
-  if (/联通|cu|unicom/i.test(hint)) return { stroke: '#a78bfa', name: s.label || '联通' }
-  if (/移动|cm|mobile/i.test(hint)) return { stroke: '#e8c47a', name: s.label || '移动' }
-  return { stroke: ['#38bdf8', '#a78bfa', '#e8c47a', '#34d399', '#f472b6', '#fb923c'][idx % 6], name: s.label || `线路 ${idx + 1}` }
+  return { stroke: probeSeriesColor(hint, idx), name: s.label || `线路 ${idx + 1}` }
 }
 
 /** True when Unix timestamp (seconds) falls inside China evening peak (20:00–23:30 UTC+8). */
@@ -1058,14 +1056,15 @@ function SystemLoadHistoryChart({ serverIndex, lang }: { serverIndex: number; la
     const lines =
       metric === 'connections'
         ? [
-            { key: 'tcp', label: 'TCP', color: '#38bdf8', d: buildLine('tcp') },
-            { key: 'udp', label: 'UDP', color: '#a78bfa', d: buildLine('udp') },
+            { key: 'tcp', label: 'TCP', color: SERIES[0], d: buildLine('tcp') },
+            { key: 'udp', label: 'UDP', color: SERIES[1], d: buildLine('udp') },
           ]
         : [
             {
               key: metric,
               label: metric === 'cpu' ? 'CPU %' : metric === 'mem' ? 'RAM %' : 'Disk %',
-              color: metric === 'cpu' ? '#38bdf8' : metric === 'mem' ? '#a78bfa' : '#34d399',
+              // One series at a time: the first slot
+              color: SERIES[0],
               d: buildLine(metric),
             },
           ]

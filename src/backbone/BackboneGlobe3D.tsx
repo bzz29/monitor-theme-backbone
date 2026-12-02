@@ -1493,7 +1493,7 @@ export function BackboneGlobe3D({
 
         // monitor 主题：粒子下面垫一条细的线路线（屏幕上宽度恒定，带深色描边），在亮色陆地和蓝色海面上都看得清
         const routeHex = v.isFault
-          ? 0xf43f5e
+          ? 0x898781
           : routeLatencyHex(
               [...v.corridor.allStationIds].map((id) => g.stationMap.get(id)),
               v.corridor.fiber.measured ? v.corridor.fiber.latencyMs : undefined,
@@ -1522,7 +1522,7 @@ export function BackboneGlobe3D({
         if (v.isFault) {
           // A broken link stalls: sparse, slow red packets that never get anywhere fast
           specs.push({
-            pts, count: 10, colors: [0xf43f5e], alpha: 0.9 * lensArcOpacityScale, speed: 1.6,
+            pts, count: 10, colors: [0x898781], alpha: 0.9 * lensArcOpacityScale, speed: 1.6,
             reverseFrac: 0, spread: 0.12, size: 3.4, seed: `${v.corridor.corridorKey}:fault`,
           })
           continue
