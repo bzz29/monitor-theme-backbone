@@ -4,7 +4,7 @@
 //      (one StrandMark per node; click a row to open that node),
 //   2. a ruled strip: traffic this cycle, monthly cost, renewals due, and the
 //      latency classes.
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { LATENCY_TIERS, UNKNOWN_CSS, latencyTier } from '../monitor/latency-palette'
 import type { ProbePingSeries } from '../types'
 import { StrandMark } from './StrandMark'
@@ -67,54 +67,166 @@ function clock(t: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
 }
 
+const VW = 600
+// At most 4 minutes across; older samples (kept up to 5 minutes) slide off the left edge
+const SPAN_MAX = 240_000
+const VH = 120
+
+/** Monotone cubic through the points (no overshoot); returns the path and the slope at each point. */
+function monotone(xs: number[], ys: number[]): { d: string; tan: number[] } {
+  const n = xs.length
+  const m: number[] = []
+  for (let i = 0; i < n - 1; i++) m.push((ys[i + 1] - ys[i]) / Math.max(1e-6, xs[i + 1] - xs[i]))
+  const tan = xs.map((_, i) => {
+    if (i === 0) return m[0] ?? 0
+    if (i === n - 1) return m[n - 2] ?? 0
+    const a = m[i - 1]
+    const b = m[i]
+    if (a * b <= 0) return 0
+    const h0 = xs[i] - xs[i - 1]
+    const h1 = xs[i + 1] - xs[i]
+    return (3 * (h0 + h1)) / ((2 * h1 + h0) / a + (h1 + 2 * h0) / b)
+  })
+  let d = `M${xs[0].toFixed(1)} ${ys[0].toFixed(1)}`
+  for (let i = 0; i < n - 1; i++) {
+    const dx = (xs[i + 1] - xs[i]) / 3
+    d += `C${(xs[i] + dx).toFixed(1)} ${(ys[i] + tan[i] * dx).toFixed(1)} ${(xs[i + 1] - dx).toFixed(1)} ${(ys[i + 1] - tan[i + 1] * dx).toFixed(1)} ${xs[i + 1].toFixed(1)} ${ys[i + 1].toFixed(1)}`
+  }
+  return { d, tan }
+}
+
+/** The curve's height at x (same cubic as the drawn path). */
+function curveAt(x: number, xs: number[], ys: number[], tan: number[]): number {
+  let j = 0
+  while (j < xs.length - 2 && xs[j + 1] < x) j++
+  const dx = xs[j + 1] - xs[j]
+  if (!(dx > 0)) return ys[j]
+  const h = Math.min(1, Math.max(0, (x - xs[j]) / dx))
+  const h2 = h * h
+  const h3 = h2 * h
+  return (2 * h3 - 3 * h2 + 1) * ys[j] + (h3 - 2 * h2 + h) * dx * tan[j] + (-2 * h3 + 3 * h2) * ys[j + 1] + (h3 - h2) * dx * tan[j + 1]
+}
+
+/**
+ * Live throughput. The curve scrolls continuously: it is drawn one push interval
+ * behind real time, so each new sample slides in from the right edge instead of
+ * the whole line jumping; the vertical scale eases to new peaks. Drawn straight
+ * into the SVG on every animation frame, outside React.
+ */
 function ThroughputChart({ history, formatSpeed, en }: { history: Sample[]; formatSpeed: (b: number) => string; en: boolean }) {
-  const W = 600
-  const H = 120
-  const [hover, setHover] = useState<number | null>(null)
-  const box = useRef<SVGSVGElement>(null)
-  if (history.length < 2) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [hoverF, setHoverF] = useState<number | null>(null)
+  const hoverRef = useRef<number | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const areaRef = useRef<SVGPathElement>(null)
+  const downRef = useRef<SVGPathElement>(null)
+  const upRef = useRef<SVGPathElement>(null)
+  const headDown = useRef<HTMLElement>(null)
+  const headUp = useRef<HTMLElement>(null)
+  const clipId = `mt-clip${useId().replace(/[^a-zA-Z0-9]/g, '')}`
+  const ready = history.length >= 2
+
+  useEffect(() => {
+    if (!ready) return
+    const still = reducedMotion()
+    let raf = 0
+    let last = performance.now()
+    let shownNow = 0
+    let top = 0
+    let lastIdx: number | null = null
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame)
+      const dt = Math.min(250, now - last)
+      last = now
+      const s = history
+      const n = s.length
+      if (n < 2) return
+      const tLast = s[n - 1].t
+      const k = Math.min(5, n - 1)
+      const gap = Math.min(5000, Math.max(1000, (tLast - s[n - 1 - k].t) / k))
+      // One interval behind real time, never past the newest sample
+      const goalNow = still ? tLast : Math.min(Date.now() - gap, tLast)
+      shownNow = shownNow === 0 || still ? goalNow : shownNow + (goalNow - shownNow) * (1 - Math.exp(-dt / 220))
+      const span = Math.max(gap, Math.min(SPAN_MAX, shownNow - s[0].t))
+      let a = 0
+      while (a < n - 2 && s[a + 1].t <= shownNow - span) a++
+      const vis = s.slice(a)
+      let peak = 1
+      for (const p of vis) peak = Math.max(peak, p.down, p.up)
+      const goalTop = peak * 1.15
+      // Rise quickly to a new peak, settle slowly after it leaves
+      top = top === 0 || still ? goalTop : top + (goalTop - top) * (1 - Math.exp(-dt / (goalTop > top ? 120 : 900)))
+      const xs = vis.map((p) => VW - ((shownNow - p.t) / span) * VW)
+      const y = (v: number) => Math.max(1, VH - 2 - (v / top) * (VH - 8))
+      const yd = vis.map((p) => y(p.down))
+      const yu = vis.map((p) => y(p.up))
+      const dn = monotone(xs, yd)
+      const upc = monotone(xs, yu)
+      downRef.current?.setAttribute('d', dn.d)
+      upRef.current?.setAttribute('d', upc.d)
+      areaRef.current?.setAttribute('d', `${dn.d}L${xs[xs.length - 1].toFixed(1)} ${VH}L${xs[0].toFixed(1)} ${VH}Z`)
+      if (headDown.current) headDown.current.style.top = `${(curveAt(VW, xs, yd, dn.tan) / VH) * 100}%`
+      if (headUp.current) headUp.current.style.top = `${(curveAt(VW, xs, yu, upc.tan) / VH) * 100}%`
+      // The sample under the pointer changes as the curve scrolls past it
+      const f = hoverRef.current
+      let idx: number | null = null
+      if (f !== null) {
+        const at = shownNow - (1 - f) * span
+        idx = 0
+        for (let i = 1; i < n; i++) if (Math.abs(s[i].t - at) < Math.abs(s[idx].t - at)) idx = i
+      }
+      if (idx !== lastIdx) {
+        lastIdx = idx
+        setHoverIdx(idx)
+      }
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [ready, history])
+
+  if (!ready) {
     return (
       <div className="mt-chart is-waiting">
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-          <line className="mt-chart-base" x1="0" x2={W} y1={H - 1} y2={H - 1} />
+        <svg viewBox={`0 0 ${VW} ${VH}`} preserveAspectRatio="none" aria-hidden="true">
+          <line className="mt-chart-base" x1="0" x2={VW} y1={VH - 1} y2={VH - 1} />
         </svg>
         <span>{en ? 'Collecting the first samples…' : '正在采集最初的数据…'}</span>
       </div>
     )
   }
-  const max = Math.max(1, ...history.map((s) => Math.max(s.down, s.up))) * 1.15
-  const x = (i: number) => (i / (history.length - 1)) * W
-  const y = (v: number) => H - 2 - (v / max) * (H - 8)
-  const path = (key: 'down' | 'up') => history.map((s, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(s[key]).toFixed(1)}`).join('')
-  const down = path('down')
-  const onMove = (e: PointerEvent<SVGSVGElement>) => {
+  const onMove = (e: PointerEvent<HTMLDivElement>) => {
     const r = box.current?.getBoundingClientRect()
     if (!r || r.width <= 0) return
     const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width))
-    setHover(Math.round(f * (history.length - 1)))
+    hoverRef.current = f
+    setHoverF(f)
   }
-  const idx = hover !== null ? Math.min(hover, history.length - 1) : null
-  const h = idx !== null ? history[idx] : null
-  const hx = idx !== null ? (idx / (history.length - 1)) * 100 : 0
+  const onLeave = () => {
+    hoverRef.current = null
+    setHoverF(null)
+  }
+  const h = hoverF !== null && hoverIdx !== null ? history[hoverIdx] : null
+  const hx = (hoverF ?? 0) * 100
   return (
-    <div className="mt-chart">
-      <svg
-        ref={box}
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={en ? 'Throughput over the last minutes' : '最近几分钟的吞吐'}
-        onPointerMove={onMove}
-        onPointerLeave={() => setHover(null)}
-      >
+    <div className="mt-chart is-live" ref={box} onPointerMove={onMove} onPointerLeave={onLeave}>
+      <svg viewBox={`0 0 ${VW} ${VH}`} preserveAspectRatio="none" role="img" aria-label={en ? 'Throughput over the last minutes' : '最近几分钟的吞吐'}>
+        <defs>
+          <clipPath id={clipId}>
+            <rect x="0" y="-6" width={VW} height={VH + 6} />
+          </clipPath>
+        </defs>
         {[0.25, 0.5, 0.75].map((f) => (
-          <line key={f} className="mt-chart-grid" x1="0" x2={W} y1={(H * f).toFixed(1)} y2={(H * f).toFixed(1)} />
+          <line key={f} className="mt-chart-grid" x1="0" x2={VW} y1={(VH * f).toFixed(1)} y2={(VH * f).toFixed(1)} />
         ))}
-        <line className="mt-chart-base" x1="0" x2={W} y1={H - 1} y2={H - 1} />
-        <path className="mt-chart-area" d={`${down}L${W} ${H}L0 ${H}Z`} />
-        <path className="mt-chart-line is-rx" d={down} />
-        <path className="mt-chart-line is-tx" d={path('up')} />
+        <line className="mt-chart-base" x1="0" x2={VW} y1={VH - 1} y2={VH - 1} />
+        <g clipPath={`url(#${clipId})`}>
+          <path ref={areaRef} className="mt-chart-area" />
+          <path ref={downRef} className="mt-chart-line is-rx" />
+          <path ref={upRef} className="mt-chart-line is-tx" />
+        </g>
       </svg>
+      <i ref={headUp} className="mt-chart-head is-tx" />
+      <i ref={headDown} className="mt-chart-head is-rx" />
       {h && (
         <>
           <i className="mt-chart-cross" style={{ left: `${hx}%` }} />
@@ -127,6 +239,28 @@ function ThroughputChart({ history, formatSpeed, en }: { history: Sample[]; form
       )}
     </div>
   )
+}
+
+/** Marks a scrolling list's top / bottom edge for a fade while there is more to scroll to. */
+function useScrollFade(ref: RefObject<HTMLElement | null>, count: number) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => {
+      const more = el.scrollHeight - el.clientHeight > 2
+      const top = more && el.scrollTop > 2
+      const bottom = more && el.scrollTop + el.clientHeight < el.scrollHeight - 2
+      el.dataset.fade = [top ? 'top' : '', bottom ? 'bottom' : ''].join(' ').trim()
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null
+    ro?.observe(el)
+    return () => {
+      el.removeEventListener('scroll', update)
+      ro?.disconnect()
+    }
+  }, [ref, count])
 }
 
 export type HeroStat = {
@@ -165,9 +299,11 @@ export function FleetHero({
   en?: boolean
 }) {
   const history = useThroughputHistory(down, up)
+  const listRef = useRef<HTMLUListElement>(null)
+  useScrollFade(listRef, nodes.length)
   const [dv, du] = splitUnit(formatSpeed(useTween(down)))
   const [uv, uu] = splitUnit(formatSpeed(useTween(up)))
-  const minutes = history.length > 1 ? Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000)) : 0
+  const minutes = history.length > 1 ? Math.min(4, Math.max(1, Math.round((history[history.length - 1].t - history[0].t) / 60000))) : 0
   const [online, ...strip] = stats
 
   const counts = LATENCY_TIERS.map(() => 0)
@@ -213,11 +349,11 @@ export function FleetHero({
               <div>
                 <strong>{online.value}</strong>
                 {online.unit && <small>{online.unit}</small>}
+                {online.sub && <span>{online.sub}</span>}
               </div>
-              {online.sub && <span>{online.sub}</span>}
             </div>
           )}
-          <ul className="mt-bundle" aria-label={en ? 'Every node as three fibre strands' : '每台节点的三根光纤'}>
+          <ul className="mt-bundle" ref={listRef} aria-label={en ? 'Every node as three fibre strands' : '每台节点的三根光纤'}>
             {nodes.map((n) => (
               <li key={n.index}>
                 <button
@@ -227,15 +363,15 @@ export function FleetHero({
                   title={n.name}
                 >
                   <span>{n.name}</span>
-                  <StrandMark series={n.ping} online={n.online} width={64} />
+                  <StrandMark series={n.ping} online={n.online} width={56} />
                 </button>
               </li>
             ))}
           </ul>
           <p className="mt-band-key">
             {en
-              ? 'Three strands per node: 电信 / 联通 / 移动 top to bottom; colour = latency class, red tail = packet loss in the last hour'
-              : '每台节点三根光纤，从上到下为电信、联通、移动：颜色为延迟等级，末端红色为最近一小时的丢包率'}
+              ? `${nodes.length} nodes · strands: 电信 / 联通 / 移动 top to bottom; colour = latency class, red tail = packet loss in the last hour`
+              : `共 ${nodes.length} 台 · 三根光纤从上到下为电信、联通、移动：颜色为延迟等级，末端红色为最近一小时的丢包率`}
           </p>
         </div>
       </section>

@@ -15,6 +15,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 const NODES = [
   ['HK-1 香港 CN2', 'HK'], ['东京 IIJ', 'JP'], ['SG 新加坡', 'SG'], ['LA 洛杉矶 9929', 'US'],
   ['法兰克福 DE', 'DE'], ['首尔 KR', 'KR'], ['伦敦 UK', 'GB'], ['上海 移动', 'CN'],
+  // --many: 32 nodes, to check the layouts that grow with the fleet
+  ...(process.argv.includes('--many')
+    ? Array.from({ length: 24 }, (_, i) => {
+        const c = ['HK', 'JP', 'SG', 'US', 'DE', 'KR', 'CN'][i % 7]
+        return [`扩容节点 ${String(i + 9).padStart(2, '0')} ${c}`, c]
+      })
+    : []),
 ].map(([name, country], i) => ({ id: i + 1, name, country }))
 const PROBES = { 1: '上海电信', 2: '北京联通', 3: '广州移动', 4: 'Cloudflare' }
 const BASE_MS = { HK: 30, JP: 55, SG: 70, US: 150, DE: 210, KR: 60, GB: 220, CN: 12 }

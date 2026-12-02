@@ -21,17 +21,18 @@
     "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
   --mt-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
-  --mt-plane: #0d0d0d;
-  --mt-surface: #1a1a19;
-  --mt-surface-2: #222220;
-  --mt-surface-3: #2c2c2a;
-  --mt-float: rgba(26, 26, 25, 0.86);
-  --mt-border: rgba(255, 255, 255, 0.1);
-  --mt-border-strong: rgba(255, 255, 255, 0.18);
-  --mt-grid: #2c2c2a;
-  --mt-text: #f0efec;
-  --mt-text-2: #c3c2b7;
-  --mt-muted: #898781;
+  /* 深色底是带一点蓝的墨色（不是暖灰），和克莱因蓝同一个色相，放在一起才协调 */
+  --mt-plane: #0a0c15;
+  --mt-surface: #121522;
+  --mt-surface-2: #191d2d;
+  --mt-surface-3: #222739;
+  --mt-float: rgba(18, 21, 34, 0.88);
+  --mt-border: rgba(196, 206, 255, 0.09);
+  --mt-border-strong: rgba(196, 206, 255, 0.17);
+  --mt-grid: #222739;
+  --mt-text: #eef0f7;
+  --mt-text-2: #b9bed0;
+  --mt-muted: #868ca2;
 
   --mt-accent: #3987e5;
   --mt-accent-soft: rgba(57, 135, 229, 0.16);
@@ -45,8 +46,8 @@
   --mt-critical: #d03b3b;
   --mt-none: #898781;
 
-  --mt-track: #2c2c2a;
-  --mt-shadow-float: 0 10px 30px -8px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --mt-track: #222739;
+  --mt-shadow-float: 0 10px 30px -8px rgba(2, 4, 14, 0.6), 0 2px 6px rgba(2, 4, 14, 0.32);
 
   --mt-r-sm: 6px;
   --mt-r-md: 8px;
@@ -699,6 +700,36 @@ article.mt-card:focus-visible {
   place-items: center;
   font-size: 12px;
   color: var(--mt-muted);
+}
+/* 实时曲线右端的「当前值」点 */
+.mt-chart-head {
+  position: absolute;
+  left: 100%;
+  top: 100%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--mt-rx);
+  pointer-events: none;
+}
+.mt-chart-head.is-rx::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: mt-head-ping 2s ease-out infinite;
+}
+@keyframes mt-head-ping {
+  from { transform: scale(1); opacity: 0.55; }
+  to { transform: scale(3.2); opacity: 0; }
+}
+.mt-chart-head.is-tx {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  background: var(--mt-tx);
 }
 .mt-chart-cross {
   position: absolute;
@@ -1776,7 +1807,7 @@ article.mt-card:focus-visible {
   --mt-accent: #6f8cff;
   --mt-accent-soft: rgba(111, 140, 255, 0.18);
   --mt-rx: #6f8cff;
-  --mt-rule: #f0efec;
+  --mt-rule: var(--mt-brand);
 }
 .bb-root.bb-light,
 .bsd-backdrop.bb-light {
@@ -1896,8 +1927,8 @@ article.mt-card:focus-visible {
 .mt-band {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 36px;
-  padding: 28px 32px 24px;
+  gap: 32px;
+  padding: 22px 28px 20px;
   border-radius: 20px 20px 0 0;
   background: var(--mt-brand);
   color: #fff;
@@ -1909,7 +1940,7 @@ article.mt-card:focus-visible {
 .mt-band-main {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 .mt-band-eyebrow {
@@ -1926,7 +1957,7 @@ article.mt-card:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 4px 48px;
+  gap: 4px 40px;
 }
 .mt-band-fig em {
   display: block;
@@ -1936,32 +1967,34 @@ article.mt-card:focus-visible {
   opacity: 0.8;
 }
 .mt-band-fig strong {
-  font-size: 84px;
+  font-size: 64px;
   font-weight: 800;
   line-height: 0.95;
   letter-spacing: -0.045em;
   font-variant-numeric: tabular-nums;
 }
 .mt-band-fig small {
-  margin-left: 8px;
-  font-size: 20px;
+  margin-left: 6px;
+  font-size: 17px;
   font-weight: 600;
   opacity: 0.7;
 }
-.mt-band-fig.is-tx strong { font-size: 52px; opacity: 0.85; }
-.mt-band-fig.is-tx small { font-size: 16px; }
-.mt-band .mt-chart { flex: 1; display: flex; min-height: 110px; }
-.mt-band .mt-chart svg { height: 100%; min-height: 110px; }
+.mt-band-fig.is-tx strong { font-size: 40px; opacity: 0.85; }
+.mt-band-fig.is-tx small { font-size: 14px; }
+.mt-band .mt-chart { margin-top: 2px; }
+.mt-band .mt-chart svg { height: 128px; }
 .mt-band .mt-chart-area { fill: #fff; fill-opacity: 0.12; }
 .mt-band .mt-chart-line.is-tx { stroke-dasharray: 5 4; }
 .mt-band .mt-chart.is-waiting span { color: rgba(255, 255, 255, 0.7); }
 .mt-band .mt-chart-tip { color: var(--mt-text-2); }
 
+/* 右栏不撑高海报带：高度跟左边的数字 + 曲线一样，节点多了在列表里滚动 */
 .mt-band-side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   min-width: 0;
+  min-height: 0;
 }
 .mt-band-online em {
   display: block;
@@ -1970,42 +2003,60 @@ article.mt-card:focus-visible {
   font-weight: 700;
   letter-spacing: 0.04em;
 }
+.mt-band-online div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
 .mt-band-online strong {
-  font-size: 56px;
+  font-size: 40px;
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.04em;
 }
 .mt-band-online small {
   margin-left: 6px;
-  font-size: 20px;
+  font-size: 17px;
   font-weight: 600;
   opacity: 0.7;
 }
 .mt-band-online span {
-  display: block;
-  margin-top: 4px;
+  margin-left: 14px;
   font-size: 12px;
   opacity: 0.75;
 }
 /* 光纤束：每台节点一行，名字 + 三根光纤 */
 .mt-bundle {
+  flex: 1 1 0;
+  min-height: 118px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin: 0;
-  padding: 0;
+  grid-auto-rows: min-content;
+  align-content: start;
+  gap: 5px;
+  margin: 0 -6px 0 0;
+  padding: 0 6px 0 0;
+  overflow-y: auto;
   list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.32) transparent;
 }
+.mt-bundle::-webkit-scrollbar { width: 5px; }
+.mt-bundle::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(255, 255, 255, 0.32); }
+/* 还能往上 / 往下滚时，边缘淡出 */
+.mt-bundle[data-fade="bottom"] { mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent); }
+.mt-bundle[data-fade="top"] { mask-image: linear-gradient(to bottom, transparent, #000 24px); }
+.mt-bundle[data-fade="top bottom"] { mask-image: linear-gradient(to bottom, transparent, #000 24px, #000 calc(100% - 30px), transparent); }
 .mt-bundle li { min-width: 0; }
 .mt-bundle-row {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 7px 10px 7px 12px;
+  padding: 6px 10px 6px 12px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: rgba(0, 0, 0, 0.22);
   color: #fff;
   font: inherit;
@@ -2028,10 +2079,20 @@ article.mt-card:focus-visible {
 .mt-band .mt-strand-line.is-empty { stroke: rgba(255, 255, 255, 0.45); }
 .mt-band-key {
   margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 11px;
   line-height: 1.5;
   opacity: 0.65;
 }
+
+/* 深色下，海报带下面的数字条是品牌蓝压暗的深蓝，从蓝过渡到墨色，而不是蓝色直接接黑色 */
+.bb-root:not(.bb-light) .mt-strip {
+  background: color-mix(in srgb, var(--mt-brand) 16%, var(--mt-surface));
+  border-color: color-mix(in srgb, var(--mt-brand) 30%, transparent);
+}
+.bb-root:not(.bb-light) .mt-strip-cell + .mt-strip-cell { border-left-color: rgba(196, 206, 255, 0.1); }
 
 /* 海报带下的数字条：粗线分隔 */
 .mt-strip {
@@ -2103,16 +2164,19 @@ article.mt-card:focus-visible {
 .mt-classes-mini b { font-weight: 800; color: var(--mt-text); }
 
 @media (max-width: 1180px) {
-  .mt-band { grid-template-columns: 1fr; gap: 22px; }
-  .mt-bundle { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+  .mt-band { grid-template-columns: 1fr; gap: 18px; }
+  .mt-bundle { flex: none; min-height: 0; max-height: 172px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
   .mt-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mt-strip-cell:nth-child(3) { border-left: 0; }
+  /* 换行后第二行的格子不再画粗线，只要细分隔 */
+  .mt-strip-cell:nth-child(n + 3) { border-top: 1px solid var(--mt-border); }
 }
 @media (max-width: 760px) {
   .mt-band { padding: 20px 18px 18px; border-radius: 16px 16px 0 0; }
-  .mt-band-fig strong { font-size: 56px; }
-  .mt-band-fig.is-tx strong { font-size: 36px; }
-  .mt-band-online strong { font-size: 40px; }
+  .mt-band-fig strong { font-size: 48px; }
+  .mt-band-fig.is-tx strong { font-size: 32px; }
+  .mt-band-online strong { font-size: 34px; }
+  .mt-band .mt-chart svg { height: 104px; }
   .mt-strip { border-radius: 0 0 16px 16px; }
   .mt-strip-cell { padding: 14px; }
   .mt-strip-val strong { font-size: 26px; }
