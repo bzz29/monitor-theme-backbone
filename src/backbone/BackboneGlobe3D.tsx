@@ -36,6 +36,7 @@ import {
   BACKBONE_3D_ZOOM_MAX,
   clampBackboneZoom,
   globeDistanceForZoom,
+  overlayHeight,
   wheelZoomFactor,
 } from './zoom-math'
 import {
@@ -1471,12 +1472,14 @@ export function BackboneGlobe3D({
     if (linkStyle === 'flow') {
       // Lane width is kept roughly constant on screen across zoom levels
       const flowScale = 1 / Math.pow(Math.max(1, camStateRef.current.targetZoom), 0.7)
+      // Close in, lines sink towards the imagery so they stay on their cities (see overlayHeight)
+      const zoomNow = camStateRef.current.targetZoom
       const specs: FlowRouteSpec[] = []
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 2)
       for (const v of visibleRoutes) {
         const path = composeRoutePath(network, v.corridor.realWaypoints, edgeSamples)
         if (path.length < 2) continue
-        let pts = path.map(([lon, lat]) => latLonToVec3(lon, lat, GLOBE_RADIUS + 0.34))
+        let pts = path.map(([lon, lat]) => latLonToVec3(lon, lat, GLOBE_RADIUS + overlayHeight(0.34, zoomNow)))
         if (v.dir < 0) pts = [...pts].reverse()
         const prof = v.corridor.profile
         const fHub = g.hubMap.get(v.corridor.fromCode)
@@ -1496,7 +1499,7 @@ export function BackboneGlobe3D({
               v.corridor.fiber.measured ? v.corridor.fiber.latencyMs : undefined,
             )
         const focusTrack = v.isHov || v.isActive
-        const trackPts = pts.map((p) => p.clone().setLength(GLOBE_RADIUS + 0.3))
+        const trackPts = pts.map((p) => p.clone().setLength(GLOBE_RADIUS + overlayHeight(0.3, zoomNow)))
         const casing = buildGlowLine(trackPts, {
           color: 0x02060d,
           opacity: (dim ? 0.2 : 0.55) * lensArcOpacityScale,
@@ -2454,7 +2457,7 @@ export function BackboneGlobe3D({
       for (const hub of g.hubs) {
         const el = markerElsRef.current.get(hub.code)
         if (!el) continue
-        const worldPt = latLonToVec3(hub.coords[0], hub.coords[1], GLOBE_RADIUS + 0.35)
+        const worldPt = latLonToVec3(hub.coords[0], hub.coords[1], GLOBE_RADIUS + overlayHeight(0.35, c.zoom))
         const facing = worldPt.clone().normalize().dot(camDir) > 0.12
         tmpVec.copy(worldPt).project(camera)
         const sx = (tmpVec.x * 0.5 + 0.5) * cw
@@ -2639,7 +2642,7 @@ export function BackboneGlobe3D({
         if (r.to) endpointCodes.add(r.to.code)
 
         const rawMarkers: ProjectedMarker[] = g.hubs.map((hub) => {
-          const worldPt = latLonToVec3(hub.coords[0], hub.coords[1], GLOBE_RADIUS + 0.35)
+          const worldPt = latLonToVec3(hub.coords[0], hub.coords[1], GLOBE_RADIUS + overlayHeight(0.35, c.zoom))
           const facing = worldPt.clone().normalize().dot(camDir) > 0.12
           tmpVec.copy(worldPt).project(camera)
           const sx = (tmpVec.x * 0.5 + 0.5) * cw

@@ -46,7 +46,8 @@ export function tileOverlayUrlForStyle(style: GlobeMapStyle, z: number, x: numbe
  */
 export function desiredDetailTileZoom(cameraZoom: number): number {
   const z = Math.max(0.75, Number.isFinite(cameraZoom) ? cameraZoom : 1.18)
-  return Math.max(3, Math.min(9, Math.round(Math.log2(Math.pow(z, 1.04) * 14.4))))
+  // Up to level 13 (~5 km tiles) so the imagery stays sharp at the 360× city view
+  return Math.max(3, Math.min(13, Math.round(Math.log2(Math.pow(z, 1.04) * 14.4))))
 }
 
 export function mercatorYToLatDeg(normY: number): number {
