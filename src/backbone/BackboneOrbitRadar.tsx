@@ -11,6 +11,7 @@ import {
 import { countryFlag, resolveStationCarrier } from './carrier-tier'
 import { displayStationName, UnlockMicroBadges } from './telemetry-widgets'
 import { openServerDetail } from '../server-detail-route'
+import { latencyHex } from '../monitor/latency-palette'
 import {
   BACKBONE_ZOOM_MAX,
   clampBackboneZoom,
@@ -210,19 +211,20 @@ export function BackboneOrbitRadar({
       if (!cities.length) return fallback
       return cities.slice(0, 3).join(' / ') + (cities.length > 3 ? ' 等' : '')
     }
-    const hasResidential = false
+    // 圈层只按实测延迟分（无延迟数据时按距离兜底），说明里写阈值而不是“骨干/边缘”。
+    const near = graph.chinaCentric ? 85 : 65
     const computedLabels = {
-      title: graph.chinaCentric ? '全球延迟星环雷达' : '全球节点延迟星环雷达',
-      core: graph.chinaCentric ? '接入核心' : '全球骨干核心',
-      r1Legend: `内轨 · 近端低延迟（${summarizeRingRegions(ring1, '低延迟核心')}）`,
-      r2Legend: `中轨 · 跨洲骨干（${summarizeRingRegions(ring2, '跨洲中转')}）`,
-      r3Legend: hasResidential ? '外轨 · 原生家宽 / 落地星群' : `外轨 · 远端 / 边缘节点（${summarizeRingRegions(ring3, '远端节点')}）`,
-      r1Orbit: `内轨 · ${summarizeRingRegions(ring1, '近端核心')}`,
-      r2Orbit: `中轨 · ${summarizeRingRegions(ring2, '跨洲骨干')}`,
-      r3Orbit: hasResidential ? '外轨 · 原生家宽 / 落地星群' : '外轨 · 远端 / 边缘星群',
-      r1Badge: '内轨核心',
-      r2Badge: '中轨骨干',
-      r3Badge: hasResidential ? '外轨落地' : '外轨边缘',
+      title: '延迟雷达',
+      core: '全部节点',
+      r1Legend: `内圈 < ${near} ms（${summarizeRingRegions(ring1, '暂无')}）`,
+      r2Legend: `中圈 ${near}–160 ms（${summarizeRingRegions(ring2, '暂无')}）`,
+      r3Legend: `外圈 ≥ 160 ms（${summarizeRingRegions(ring3, '暂无')}）`,
+      r1Orbit: `< ${near} ms`,
+      r2Orbit: `${near}–160 ms`,
+      r3Orbit: '≥ 160 ms',
+      r1Badge: '内圈',
+      r2Badge: '中圈',
+      r3Badge: '外圈',
     }
 
     // Sort rings cleanly by region/city so same-region nodes cluster harmoniously
@@ -258,13 +260,9 @@ export function BackboneOrbitRadar({
         const mbps = ((st.uploadSpeed + st.downloadSpeed) * 8) / 1_000_000
         const prof = resolveStationCarrier(st)
         const y = ring === 1 ? 2.5 + (i % 2) * 3 : ring === 2 ? 6 + (i % 3) * 3.5 : -2 + (i % 3) * 3.5
-        const colorHex = !online
-          ? 0xf43f5e
-          : prof.kind === 'iepl'
-            ? 0x34d399
-            : prof.kind === 'tri-premium'
-              ? 0xf0cc82
-              : 0x38bdf8
+        // monitor 主题：节点颜色 = 实测延迟色阶（与地球、平面图一致），离线为红
+        void prof
+        const colorHex = latencyHex(st.pingMs, online)
         const placement: OrbitNodePlacement = {
           station: st,
           ring,

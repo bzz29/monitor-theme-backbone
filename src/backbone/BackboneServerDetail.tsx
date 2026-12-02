@@ -35,6 +35,9 @@ import { CYCLE_LABELS, expiryTimestamp, isPermanent, monthlyPrice } from '../ren
 import { money } from '../money'
 import { formatBytes, trafficBase } from '../traffic-units'
 import { useDailyTraffic } from '../monitor/use-daily'
+import { NodeMeters, NodeNet, StatusPill } from '../ui/NodeCard'
+import { flagOf } from '../ui/format'
+import { LatencyStrip } from '../ui/LatencyStrip'
 import { serverHealth } from '../server-health'
 import { connectionTrendRows, systemTrendRows, type SystemSeries } from '../mini/mini-trends'
 import { DailyTrafficBars } from './BackboneFleetOverview'
@@ -202,13 +205,13 @@ function classifyRouteGrade(peakDeltaMs: number | null, peakLossPct: number, ove
 } {
   const refLoss = peakDeltaMs !== null ? Math.max(peakLossPct, overallLossPct) : overallLossPct
   if (slaPct < 96 || refLoss >= 4 || (peakDeltaMs !== null && peakDeltaMs >= 45)) {
-    return { label: '高峰炸裂', tone: 'down', hint: '高丢包或严重拥堵' }
+    return { label: '严重拥堵', tone: 'down', hint: '高丢包或严重拥堵' }
   }
   if (slaPct < 99 || refLoss >= 1 || (peakDeltaMs !== null && peakDeltaMs >= 18)) {
     return { label: '轻度拥堵', tone: 'warn', hint: '晚高峰延迟/丢包抬头' }
   }
   if (refLoss <= 0.25 && (peakDeltaMs === null || peakDeltaMs <= 8)) {
-    return { label: '稳如老狗', tone: 'ok', hint: '全天低抖动几乎零丢包' }
+    return { label: '非常稳定', tone: 'ok', hint: '全天低抖动几乎零丢包' }
   }
   return { label: '良好可用', tone: 'ok', hint: '晚高峰轻微波动' }
 }
@@ -1242,23 +1245,19 @@ export default function BackboneServerDetail({
         {/* Top Hero Header */}
         <header className="bsd-header">
           <div className="bsd-head-left">
-            <span className="bsd-flag">{countryFlag(geo.country)}</span>
+            <span className="bsd-flag">{flagOf(server.region_country || geo.country)}</span>
             <ProviderLogo path={server.provider_logo} name={server.provider_name} url={server.provider_url} size={28} />
             <div className="bsd-head-titles">
               <div className="bsd-title-row">
                 <h2>{server.name || `节点 #${index + 1}`}</h2>
-                <span className={`bsd-status-pill bb-mono ${server.online ? 'is-up' : 'is-down'}`}>
-                  <i />
-                  {server.online ? 'ONLINE' : 'OFFLINE'}
-                </span>
-                <span className={`bfo-health-badge bb-mono is-${health.tone}`}>
-                  <HeartPulse size={11} /> {health.score}
-                </span>
+                <StatusPill server={server} en={lang === 'en'} />
                 {/* monitor 主题：显示站长设的分组，而不是按名称猜的「中转 / 家宽 / 落地」 */}
                 {server.group && <span className="bsd-role-chip">{server.group}</span>}
+                {void [health, HeartPulse, countryFlag]}
               </div>
               <div className="bsd-sub-row bb-mono">
-                <span><Globe size={11} /> {geo.code} · {geo.cityZh} ({geo.city})</span>
+                <span><Globe size={11} /> {geo.cityZh}{geo.city && geo.city !== geo.cityZh ? ` (${geo.city})` : ''}</span>
+                {server.virt && <span>· {server.virt === 'none' ? (lang === 'en' ? 'Bare metal' : '物理机') : server.virt}{server.arch ? ` · ${server.arch}` : ''}</span>}
                 {server.provider_name && (
                   server.provider_url ? (
                     <a href={server.provider_url} target="_blank" rel="noopener noreferrer" className="bsd-provider-link">
@@ -1325,41 +1324,26 @@ export default function BackboneServerDetail({
 
         {/* Scrollable Content Body */}
         <div className="bsd-body">
-          {/* Row 1: 4 Commander Radial Telemetry Gauges */}
-          <section className="bsd-gauges-grid" aria-label="核心硬件遥测">
-            <RadialGauge
-              label="CPU 负载"
-              pct={server.cpu_pct ?? 0}
-              primary={server.cpu_cores ? `${server.cpu_cores} vCPU` : 'CPU'}
-              secondary={server.loadavg ? `Load ${server.loadavg}` : (server.cpu_model || '—')}
-              accent="#38bdf8"
-              icon={<Cpu size={12} />}
-            />
-            <RadialGauge
-              label="内存占用"
-              pct={memPct}
-              primary={fmtBytes(server.mem_used)}
-              secondary={`总量 ${fmtBytes(server.mem_total)}`}
-              accent="#a78bfa"
-              icon={<MemoryStick size={12} />}
-            />
-            <RadialGauge
-              label="磁盘空间"
-              pct={diskPct}
-              primary={fmtBytes(server.disk_used)}
-              secondary={`总量 ${fmtBytes(server.disk_total)}`}
-              accent="#34d399"
-              icon={<HardDrive size={12} />}
-            />
-            <RadialGauge
-              label="周期流量"
-              pct={trafficPct}
-              primary={formatBytes(trafficUsed, trafficBase(server))}
-              secondary={server.traffic_limit ? `配额 ${formatBytes(server.traffic_limit, trafficBase(server))}` : '无配额限制'}
-              accent="#e8c47a"
-              icon={<Activity size={12} />}
-            />
+          {/* Row 1: 用量与网速（与卡片同一套用量条）+ 三网延迟（最近 1 小时） */}
+          <section className="mt-detail-hero" aria-label={lang === 'en' ? 'Usage and latency' : '用量与延迟'}>
+            <div className="mt-detail-block">
+              <div className="mt-block-title">{lang === 'en' ? 'Usage' : '用量'}</div>
+              <NodeMeters server={server} lang={lang} />
+              <NodeNet server={server} />
+            </div>
+            <div className="mt-detail-block">
+              <div className="mt-block-title">
+                {lang === 'en' ? 'Latency · last hour' : '延迟 · 最近 1 小时'}
+                <span>{lang === 'en' ? 'per probe target' : '各探测目标'}</span>
+              </div>
+              {server.online && (server.ping?.length ?? 0) > 0 ? (
+                <LatencyStrip series={server.ping} max={6} className="is-plain" />
+              ) : (
+                <div className="mt-empty">{server.online ? (lang === 'en' ? 'No latency probes on this node' : '这台没有延迟监控') : (lang === 'en' ? 'Offline' : '离线')}</div>
+              )}
+            </div>
           </section>
+          {void [memPct, diskPct, trafficPct, trafficUsed, RadialGauge, Cpu, MemoryStick, HardDrive, Activity]}
 
           {/* Row 2: 2-Column Split — Multi-ISP Calibrated Latency Chart (Left) + Specs, Billing & Forward Chains (Right) */}
           <section className="bsd-split-grid">
@@ -1370,7 +1354,7 @@ export default function BackboneServerDetail({
                     <Wifi size={14} />
                     <h3>{t('latencyHistoryTitle')}</h3>
                   </div>
-                  <span className="bsd-panel-sub bb-mono">/api/series</span>
+                  <span className="bsd-panel-sub">{lang === 'en' ? 'Per probe target' : '各探测目标'}</span>
                 </div>
                 <MultiIspLatencyChart
                   serverIndex={index}
@@ -1385,7 +1369,7 @@ export default function BackboneServerDetail({
                     <Activity size={14} />
                     <h3>{t('sysHistoryTitle')}</h3>
                   </div>
-                  <span className="bsd-panel-sub bb-mono">/api/series?metric=system</span>
+                  <span className="bsd-panel-sub">{lang === 'en' ? 'CPU · memory · disk · connections' : 'CPU · 内存 · 硬盘 · 连接数'}</span>
                 </div>
                 <SystemLoadHistoryChart serverIndex={index} lang={lang} />
               </div>

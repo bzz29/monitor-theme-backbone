@@ -27,6 +27,9 @@ import {
 } from 'lucide-react'
 import type { ProbePayload, ThemeName } from '../types'
 import { ProviderLogo } from '../ProviderLogo'
+import { LATENCY_GRADIENT, latencyCss } from '../monitor/latency-palette'
+import { NodeInfoPopover } from '../ui/NodeCard'
+import { FleetRow } from '../ui/FleetRow'
 import { applyAppearance, useRuntimeAdminUrl } from '../use-probe'
 import { openServerDetail } from '../server-detail-route'
 import type { BackboneFocusTarget, BackboneProjectionMode } from './BackboneMap'
@@ -71,8 +74,16 @@ import {
 } from './telemetry-widgets'
 import '../mini/mini.css'
 import './backbone.css'
+import '../ui/monitor-ui.css'
 
 type BackboneViewMode = BackboneProjectionMode | 'topology' | 'radar' | 'overview'
+
+/**
+ * monitor 主题：原版的「起点 → 终点」路由追踪（顶栏路由选择、左下角延迟 / 光速比 /
+ * Traceroute、按线路类型分色的图例）建立在妙妙屋的转发链与回程数据上。monitor 只测
+ * 「节点 → 探测目标」的延迟，测不了节点之间的路线，这些都不提供。
+ */
+const ROUTE_UI = false
 /** 'all'、'offline'，或 'group:<分组名>'（monitor 面板里给节点设的分组）。 */
 type FleetCategoryFilter = 'all' | 'offline' | `group:${string}`
 type FleetSortKey = 'default' | 'ping' | 'flow' | 'cpu'
@@ -314,6 +325,8 @@ export default function BackboneApp({
   }, [graph.hubs])
 
   useEffect(() => {
+    // monitor 主题不追踪路由：不自动选起终点，地球上也就没有被高亮的「当前链路」
+    if (!ROUTE_UI) return
     const validFrom = fromId && graph.stationMap.has(fromId)
     const validTo = toId && graph.stationMap.has(toId)
     if (validFrom && validTo) return
@@ -438,12 +451,19 @@ export default function BackboneApp({
     if (cutIds.size > 0) {
       items.push({ id: 'cut', text: `沙盘已模拟中断 ${cutIds.size} 项 · 路由${route.reachable ? '自动绕行中' : '全部阻断'}`, tone: 'warn' })
     }
-    if (route.from && route.to && route.reachable) {
+    if (ROUTE_UI && route.from && route.to && route.reachable) {
       items.push({
         id: 'route',
         text: `当前追踪 ${route.from.code} → ${route.to.code} · ${route.rttMs.toFixed(1)} ms RTT (${route.hops.length} 跳)`,
         tone: 'ok',
       })
+    }
+    // 实测延迟最低的节点（monitor 的延迟监控）
+    const fastest = [...graph.stations]
+      .filter((s) => !s.virtual && s.online && s.pingMs && s.pingMs > 0)
+      .sort((a, b) => (a.pingMs ?? 0) - (b.pingMs ?? 0))[0]
+    if (fastest) {
+      items.push({ id: 'fast', text: `延迟最低 ${displayStationName(fastest, privacyMode)} · ${Math.round(fastest.pingMs!)} ms`, tone: 'ok' })
     }
     const topFlow = [...graph.stations]
       .filter((s) => !s.virtual && s.online)
@@ -478,7 +498,6 @@ export default function BackboneApp({
               <span className={`bb-ops-beacon ${cutIds.size > 0 ? 'is-sandbox' : ''}`} />
             )}
             <h1 className="bb-ops-title">{!privacyMode && data.title?.trim() ? data.title.trim() : t('brandFallback')}</h1>
-            <span className="bb-ops-site">{!privacyMode && data.title?.trim() ? t('brandFallback') : title}</span>
           </div>
 
           <div className="bb-seg" role="group" aria-label={lang === 'en' ? 'View Mode' : '视图切换'}>
@@ -546,7 +565,7 @@ export default function BackboneApp({
               <button
                 type="button"
                 className={`bb-ops-icon-btn ${showAllFlow ? 'is-active' : ''}`}
-                title={showAllFlow ? '当前：全网流光（点击聚焦单链）' : '当前：聚焦单链（点击显示全网流光）'}
+                title={showAllFlow ? '显示全部延迟光束（点击改为只显示鼠标所指节点）' : '只显示鼠标所指节点的光束（点击显示全部）'}
                 onClick={() => setShowAllFlow((v) => !v)}
               >
                 <Sparkles size={13} />
@@ -615,8 +634,8 @@ export default function BackboneApp({
             </button>
           )}
 
-          {/* Route Endpoint Selector Pill */}
-          {mode !== 'overview' && (
+          {/* Route Endpoint Selector Pill — monitor 测不了节点之间的路线，不提供起终点选择 */}
+          {ROUTE_UI && mode !== 'overview' && (
           <div className="bb-route-wrap">
             <button
               type="button"
@@ -847,21 +866,22 @@ export default function BackboneApp({
           )}
           </Suspense>
 
-          {/* Subtle Optical Spectrum Legend (top-left of 3D/2D stage) */}
+          {/* Latency legend: every link is coloured by its node's measured latency */}
           {isMapStage && (
-            <div className="bb-stage-legend">
-              <span><i style={{ background: '#38bdf8' }} />电 CN2 GIA</span>
-              <span><i style={{ background: '#a78bfa' }} />联 9929/10099</span>
-              <span><i style={{ background: '#e8c47a' }} />移 CMIN2</span>
-              <span><i style={{ background: '#34d399' }} />IEPL 专线</span>
-              <span><i style={{ background: '#f43f5e' }} />离线</span>
-              {/* 海缆名与走向按地理位置推断，只有延迟来自节点实测 */}
-              <span className="bb-est-tag" title="海缆名与线路走向按节点地理位置推断，延迟为节点实测">线路走向为示意</span>
+            <div className="mt-legend" aria-label={lang === 'en' ? 'Latency colour scale' : '延迟色阶'}>
+              <span className="mt-legend-title">{lang === 'en' ? 'Latency' : '延迟'}</span>
+              <span className="mt-legend-scale">
+                <i style={{ background: LATENCY_GRADIENT }} />
+                <span className="mt-legend-ticks">
+                  <em>0</em><em>100</em><em>200</em><em>260+ ms</em>
+                </span>
+              </span>
+              <span className="mt-legend-down"><i />{lang === 'en' ? 'Offline' : '离线'}</span>
             </div>
           )}
 
           {/* BOTTOM-LEFT HUD inside stage: Hero Latency + Velocity Sparkline + Traceroute */}
-          {isMapStage && (
+          {ROUTE_UI && isMapStage && (
             <aside className="bb-hud-bl bb-stage-bl" aria-label="路由遥测与逐跳追踪">
               <div className="bb-hero-metric">
                 {route.reachable ? (
@@ -1008,23 +1028,38 @@ export default function BackboneApp({
               onSetTo={(id) => setToId(id)}
               onHoverStation={setHoveredStationId}
               onToggleCut={toggleCut}
+              onPickStation={(id) => {
+                setSelectedHubCode(null)
+                setSelectedStationId(id)
+              }}
               onClose={() => setSelectedHubCode(null)}
             />
           )}
 
-          {/* Single Station Action Card */}
+          {/* 点节点：直接展示这台的信息卡（monitor 的实时数据与三网延迟），可进详情页 */}
           {mode !== 'overview' && selectedStation && mode !== 'radar' && (
-            <StationActionCard
-              station={selectedStation}
-              isCut={cutIds.has(selectedStation.id)}
-              isFrom={selectedStation.id === fromId}
-              isTo={selectedStation.id === toId}
-              privacyMode={privacyMode}
-              onSetFrom={() => setFromId(selectedStation.id)}
-              onSetTo={() => setToId(selectedStation.id)}
-              onToggleCut={() => toggleCut(selectedStation.id)}
-              onClose={() => setSelectedStationId(null)}
-            />
+            selectedStation.server && selectedStation.serverIndex !== null ? (
+              <NodeInfoPopover
+                key={selectedStation.id}
+                server={selectedStation.server}
+                index={selectedStation.serverIndex}
+                lang={lang}
+                onOpen={() => openServerDetail(selectedStation.serverIndex!)}
+                onClose={() => setSelectedStationId(null)}
+              />
+            ) : ROUTE_UI ? (
+              <StationActionCard
+                station={selectedStation}
+                isCut={cutIds.has(selectedStation.id)}
+                isFrom={selectedStation.id === fromId}
+                isTo={selectedStation.id === toId}
+                privacyMode={privacyMode}
+                onSetFrom={() => setFromId(selectedStation.id)}
+                onSetTo={() => setToId(selectedStation.id)}
+                onToggleCut={() => toggleCut(selectedStation.id)}
+                onClose={() => setSelectedStationId(null)}
+              />
+            ) : null
           )}
         </main>
 
@@ -1035,15 +1070,15 @@ export default function BackboneApp({
           <aside className="bb-fleet-sidebar" aria-label="FLEET STATUS 实时机群侧栏">
             <div className="bb-fs-head">
               <div className="bb-fs-title">
-                <span>FLEET STATUS</span>
+                <span>{lang === 'en' ? 'Nodes' : '节点'}</span>
                 <em className="bb-mono">
-                  <b>{graph.realStationCount - offlineCount} ON</b>
-                  {offlineCount > 0 && <i className="is-off"> · {offlineCount} OFF</i>}
+                  <b>{graph.realStationCount - offlineCount} {lang === 'en' ? 'online' : '在线'}</b>
+                  {offlineCount > 0 && <i className="is-off"> · {offlineCount} {lang === 'en' ? 'offline' : '离线'}</i>}
                 </em>
               </div>
               <div className="bb-fs-sort" role="group" aria-label="排序方式">
                 {([
-                  ['default', '分类'],
+                  ['default', '默认'],
                   ['ping', '延迟'],
                   ['flow', '流量'],
                   ['cpu', 'CPU'],
@@ -1119,65 +1154,14 @@ export default function BackboneApp({
                       setSelectedStationId(station.id)
                     }}
                   >
-                    <div className="bb-fs-row-top">
-                      <i className={`bb-dot ${down ? 'is-down' : 'is-up'}`} />
-                      <span className="bb-fs-flag">{countryFlag(station.country)}</span>
-                      {!privacyMode && station.server?.provider_logo && (
-                        <ProviderLogo
-                          path={station.server.provider_logo}
-                          name={station.providerName}
-                          size={14}
-                        />
-                      )}
-                      <strong title={displayStationFullName(station, privacyMode, idx)}>
-                        {displayStationName(station, privacyMode, idx)}
-                      </strong>
-                      <div className="bb-fs-ping bb-mono">
-                        {down ? (
-                          <span className="is-down">{isCut ? 'SIM CUT' : 'OFFLINE'}</span>
-                        ) : (
-                          <>
-                            {rolling.lossPct > 0 && <span className="bb-fs-loss">{rolling.lossPct}%丢</span>}
-                            <span>{showMs !== undefined && showMs !== null ? `${showMs.toFixed(1)} ms` : station.code}</span>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Full 3-Carrier Return Route Chips */}
-                    {profile.carriers.length > 0 && (
-                      <div className="bb-tri-chips bb-mono">
-                        {profile.carriers.map((c) => (
-                          <span
-                            key={c.code}
-                            className={`bb-tri-chip ${c.premium ? 'is-premium' : ''}`}
-                            style={{ '--chip-color': c.color } as React.CSSProperties}
-                          >
-                            <em>{c.shortPrefix}</em>
-                            <b>{/^(unknown|回程未知)$/i.test(c.routeType.trim()) ? '未知' : c.routeType}</b>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Real AI & Streaming Unlock Micro-Badges */}
-                    <UnlockMicroBadges unlocks={station.server?.unlocks} compact />
-
-                    {/* Calibrated Multi-ISP Smooth Cubic Bezier Ping Sparkline + Live Telemetry */}
-                    <div className="bb-fs-row-bot bb-mono">
-                      <CalibratedPingSparkline series={station.server?.ping} width={96} height={18} />
-                      <div className="bb-fs-stats">
-                        <span>CPU {station.cpuPct !== undefined ? `${Math.round(station.cpuPct)}%` : '—'}</span>
-                        <span className="bb-fs-speed">{formatSpeedCompact(station.uploadSpeed + station.downloadSpeed)}</span>
-                      </div>
-                      <div className="bb-fs-row-btns" onClick={(e) => e.stopPropagation()}>
-                        {station.serverIndex !== null && (
-                          <button type="button" title="打开详情页" onClick={() => openServerDetail(station.serverIndex!)}>
-                            <ExternalLink size={10} />
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                    <FleetRow
+                      station={station}
+                      name={displayStationName(station, privacyMode, idx)}
+                      fullName={displayStationFullName(station, privacyMode, idx)}
+                      down={down}
+                      focused={isSelected}
+                      onOpen={station.serverIndex !== null ? () => openServerDetail(station.serverIndex!) : undefined}
+                    />
                   </div>
                 )
               })}
@@ -1198,7 +1182,7 @@ export default function BackboneApp({
           <div className="bb-feed-left">
             <span className={`bb-feed-tag bb-mono ${cutIds.size > 0 ? 'is-sandbox' : ''}`}>
               <i className={`bb-dot ${cutIds.size > 0 ? 'is-down' : 'is-up'}`} />
-              LIVE FEED
+              实时
             </span>
             <div className="bb-feed-items bb-mono">
               {liveFeedItems.map((item) => (
@@ -1515,6 +1499,7 @@ function HubClusterCard({
   onSetTo,
   onHoverStation,
   onToggleCut,
+  onPickStation,
   onClose,
 }: {
   hub: BackboneHub
@@ -1526,6 +1511,7 @@ function HubClusterCard({
   onSetTo: (id: string) => void
   onHoverStation: (id: string | null) => void
   onToggleCut: (id: string) => void
+  onPickStation: (id: string) => void
   onClose: () => void
 }) {
   // monitor 主题：不再按猜测的「中转 / 落地」分区，一个城市的节点列在一起
@@ -1561,10 +1547,15 @@ function HubClusterCard({
                 const isCut = cutIds.has(station.id)
                 const offline = !station.online || isCut
                 const carrierProf = resolveStationCarrier(station)
+                void carrierProf
                 return (
                   <div
                     key={station.id}
                     className={`bb-hub-row ${offline ? 'is-down' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onPickStation(station.id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') onPickStation(station.id) }}
                     onMouseEnter={() => onHoverStation(station.id)}
                     onMouseLeave={() => onHoverStation(null)}
                   >
@@ -1573,45 +1564,14 @@ function HubClusterCard({
                         <i className={`bb-dot ${offline ? 'is-down' : 'is-up'}`} />
                         <strong>{displayStationName(station, privacyMode, idx)}</strong>
                       </div>
-                      {carrierProf.carriers.length > 0 && (
-                        <div className="bb-tri-chips bb-mono">
-                          {carrierProf.carriers.map((c) => (
-                            <span
-                              key={c.code}
-                              className={`bb-tri-chip ${c.premium ? 'is-premium' : ''}`}
-                              style={{ '--chip-color': c.color } as React.CSSProperties}
-                            >
-                              <em>{c.shortPrefix}</em>
-                              <b>{/^(unknown|回程未知)$/i.test(c.routeType.trim()) ? '未知' : c.routeType}</b>
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                      <UnlockMicroBadges unlocks={station.server?.unlocks} compact />
                       <div className="bb-hub-row-meta bb-mono">
-                        <span>{station.pingMs !== undefined ? `${station.pingMs} ms` : '—'}</span>
+                        <span style={{ color: latencyCss(station.pingMs, !offline) }}>{station.pingMs !== undefined ? `${Math.round(station.pingMs)} ms` : '—'}</span>
                         <span>·</span>
                         <span>{formatSpeedCompact(station.uploadSpeed + station.downloadSpeed)}</span>
                         {station.cpuPct !== undefined && <><span>·</span><span>CPU {Math.round(station.cpuPct)}%</span></>}
                       </div>
                     </div>
-                    <div className="bb-hub-row-actions">
-                      <button
-                        type="button"
-                        className={`bb-tiny-btn ${fromId === station.id ? 'is-active' : ''}`}
-                        title="设为起点"
-                        onClick={() => onSetFrom(station.id)}
-                      >
-                        起
-                      </button>
-                      <button
-                        type="button"
-                        className={`bb-tiny-btn ${toId === station.id ? 'is-active' : ''}`}
-                        title="设为终点"
-                        onClick={() => onSetTo(station.id)}
-                      >
-                        终
-                      </button>
+                    <div className="bb-hub-row-actions" onClick={(e) => e.stopPropagation()}>
                       {station.serverIndex !== null && (
                         <button
                           type="button"

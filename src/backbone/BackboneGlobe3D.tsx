@@ -50,6 +50,14 @@ import {
 } from './globe-beams'
 import { buildRouteNetwork, composeRoutePath, sampleNetworkEdge, type LonLat } from './route-network'
 import { buildFlowSystem, updateFlowSystem, type FlowRouteSpec, type FlowSystem } from './link-flow'
+import { buildProbeLinks } from '../monitor/probe-links'
+import { createProbeBeamMaterial } from '../monitor/probe-beam'
+import { latencyCss } from '../monitor/latency-palette'
+import { pickLatencyRows } from '../ui/LatencyStrip'
+import { greatCircleKm } from './backbone-model'
+
+/** monitor 主题：线 = 节点到延迟探测目标的实测延迟（见 rebuildDynamicGeometry），不画推测的海缆网络。 */
+const MONITOR_LINKS = true
 import {
   buildMemberGlobeOverlay,
   compactMemberClientIps,
@@ -117,7 +125,7 @@ interface ProjectedMarker {
   hasTri: boolean
   hasIepl: boolean
   totalBps: number
-  dots: Array<{ id: string; x: number; y: number; status: 'tri' | 'iepl' | 'ok' | 'down' }>
+  dots: Array<{ id: string; x: number; y: number; status: 'tri' | 'iepl' | 'ok' | 'down'; color?: string }>
 }
 
 interface ProjectedApexTag {
@@ -623,19 +631,19 @@ function createFlowingArcMaterial(
 function computeClusterDots(
   stations: BackboneStation[],
   cutIds: ReadonlySet<string>,
-): Array<{ id: string; x: number; y: number; status: 'tri' | 'iepl' | 'ok' | 'down' }> {
+): Array<{ id: string; x: number; y: number; status: 'tri' | 'iepl' | 'ok' | 'down'; color?: string }> {
   const real = stations.filter((s) => !s.virtual)
   const list = real.length > 0 ? real : stations
+  // monitor 主题：点的颜色 = 这台的实测延迟色阶，离线为红
   const dotStatus = (s: BackboneStation): 'tri' | 'iepl' | 'ok' | 'down' => {
     if (!s.online || cutIds.has(s.id)) return 'down'
-    const prof = resolveStationCarrier(s)
-    if (prof.kind === 'iepl') return 'iepl'
-    if (prof.kind === 'tri-premium') return 'tri'
     return 'ok'
   }
+  void resolveStationCarrier
+  const colorOf = (s: BackboneStation) => (s.virtual ? undefined : latencyCss(s.pingMs, s.online && !cutIds.has(s.id)))
 
   if (list.length <= 1) {
-    return list.map((s) => ({ id: s.id, x: 0, y: 0, status: dotStatus(s) }))
+    return list.map((s) => ({ id: s.id, x: 0, y: 0, status: dotStatus(s), color: colorOf(s) }))
   }
 
   // Sort relays first so inner/top dots highlight core gateways
@@ -645,7 +653,7 @@ function computeClusterDots(
     const ring = sorted.slice(1)
     const radius = 11.5
     return [
-      { id: sorted[0].id, x: 0, y: 0, status: dotStatus(sorted[0]) },
+      { id: sorted[0].id, x: 0, y: 0, status: dotStatus(sorted[0]), color: colorOf(sorted[0]) },
       ...ring.map((s, i) => {
         const angle = (Math.PI * 2 * i) / ring.length - Math.PI / 2
         return {
@@ -653,6 +661,7 @@ function computeClusterDots(
           x: Math.round(Math.cos(angle) * radius * 10) / 10,
           y: Math.round(Math.sin(angle) * radius * 10) / 10,
           status: dotStatus(s),
+          color: colorOf(s),
         }
       }),
     ]
@@ -666,6 +675,7 @@ function computeClusterDots(
       x: Math.round(Math.cos(angle) * radius * 10) / 10,
       y: Math.round(Math.sin(angle) * radius * 10) / 10,
       status: dotStatus(s),
+      color: colorOf(s),
     }
   })
 }
@@ -1196,6 +1206,42 @@ export function BackboneGlobe3D({
     const focusHubCode = hovHub || selHub
     const lensArcOpacityScale = activeLens === 'visitor' ? 0.14 : activeLens === 'heatmap' ? 0.72 : 1.0
 
+    if (MONITOR_LINKS) {
+      // monitor 主题：每条线 = 一台节点到一个延迟探测目标（如上海电信）的实测延迟，从目标所在城市
+      // 连到节点，按这条探测的最新延迟上色（src/monitor/latency-palette.ts）。monitor 不测节点之间的
+      // 路线，所以不画海缆走向、不做节点互联。线是抬离地面的大圆弧，粒子数量随节点吞吐，延迟越低流得越快。
+      flowRef.current = null
+      const links = buildProbeLinks(g.stations, pickLatencyRows)
+      const focusStations = new Set<string>()
+      if (hovSid) focusStations.add(hovSid)
+      if (focusHubCode) for (const s of g.hubMap.get(focusHubCode)?.stations ?? []) focusStations.add(s.id)
+      const hasFocusLink = links.some((l) => focusStations.has(l.stationId))
+      links.forEach((link, i) => {
+        const km = greatCircleKm(link.from, link.to)
+        if (km < 40) return // the node sits in the probe's own city
+        const lift = km > 7000 ? 0.62 : km > 2500 ? 0.56 : 0.5
+        const { points3d } = buildGreatCircleArc(link.from, link.to, 96, lift)
+        const focus = focusStations.has(link.stationId)
+        // 顶栏的光束开关关掉时，只画鼠标所指节点的线
+        if (!allFlow && !focus) return
+        const dim = hasFocusLink && !focus
+        const st = g.stationMap.get(link.stationId)
+        const mbps = st ? ((st.uploadSpeed + st.downloadSpeed) * 8) / 1_000_000 : 0
+        const mat = createProbeBeamMaterial({
+          colorHex: link.hex,
+          opacity: (focus ? 1 : dim ? 0.14 : link.online ? 0.72 : 0.55) * lensArcOpacityScale,
+          // Lower latency travels faster: one beam length in ~2.4 s at best, ~6 s at worst
+          speed: link.online ? 0.16 + 0.26 * Math.max(0, 1 - link.ms / 300) : 0,
+          comets: 1 + Math.min(2, Math.floor(Math.sqrt(mbps) / 3)),
+          phase: (i * 0.137) % 1,
+          dashed: !link.online,
+        })
+        shaderMats.push(mat)
+        const mesh = new THREE.Mesh(buildSurfaceRibbonGeometry(points3d, focus ? 1.25 : 0.95, 0, true), mat)
+        mesh.renderOrder = focus ? 7 : 5
+        group.add(mesh)
+      })
+    } else {
     // 0. QUIET CONTEXT — real-world subsea systems as faint monochrome hairlines.
     //    Context only: it must never compete with the fleet's own links.
     if (activeLens !== 'visitor' && linkStyle === 'trunk') {
@@ -1438,6 +1484,7 @@ export function BackboneGlobe3D({
         flowRef.current = sys
       }
     }
+    } // end of the original fleet-network rendering (unused while MONITOR_LINKS)
 
     // 1b. LIVE REAL-TIME VISITOR IP & ROUTE TRAJECTORY (self route OR admin-only carpool members!)
     if (activeLens === 'visitor' && vSubTab === 'members' && mOverlay) {
@@ -2584,10 +2631,12 @@ export function BackboneGlobe3D({
         const activeSorted = curves
           .filter((fc) => [...fc.allFiberIds].some((id) => r.activeFiberIds.has(id)))
           .sort((a, b) => b.fiber.distanceKm - a.fiber.distanceKm)
-        const focusCurve =
-          (hovFid ? curves.find((fc) => fc.allFiberIds.has(hovFid)) : null) ||
-          activeSorted[0] ||
-          null
+        // monitor 主题：不显示推测的海缆名 / 线路类型标签
+        const focusCurve = MONITOR_LINKS
+          ? null
+          : (hovFid ? curves.find((fc) => fc.allFiberIds.has(hovFid)) : null) ||
+            activeSorted[0] ||
+            null
         if (focusCurve) {
           const anchorPt = pickOpenOceanAnchor(focusCurve.realSurface3d)
           const facing = anchorPt.clone().normalize().dot(camDir) > 0.1
@@ -2674,7 +2723,7 @@ export function BackboneGlobe3D({
             onClick={() => setLens('routing')}
             title="三网优化光桥 + 实时网速粒子星河 + 3D 流量光柱"
           >
-            光缆路由
+            延迟光束
           </button>
           <button
             type="button"
@@ -3252,7 +3301,10 @@ export function BackboneGlobe3D({
                     <i
                       key={dot.id}
                       className={`aob-dot is-${dot.status} ${m.dots.length === 1 ? 'is-single' : ''}`}
-                      style={{ transform: `translate(${dot.x}px, ${dot.y}px)` }}
+                      style={{
+                        transform: `translate(${dot.x}px, ${dot.y}px)`,
+                        ...(dot.color && dot.status !== 'down' ? { background: dot.color, boxShadow: `0 0 0 2px rgba(5,8,14,0.85), 0 0 10px ${dot.color}` } : {}),
+                      }}
                     />
                   ))}
                 </span>

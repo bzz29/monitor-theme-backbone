@@ -37,7 +37,7 @@ const DICT = {
   zh: {
     brandFallback: 'Global Optical Backbone',
     view3d: '3D 球体',
-    viewRadar: '星环雷达',
+    viewRadar: '延迟雷达',
     view2d: '2D 平面',
     viewTopology: '链路星图',
     viewOverview: '集群总览',
@@ -134,7 +134,7 @@ const DICT = {
   en: {
     brandFallback: 'Global Optical Backbone',
     view3d: '3D Globe',
-    viewRadar: 'Orbit Radar',
+    viewRadar: 'Latency Radar',
     view2d: '2D Map',
     viewTopology: 'Link Graph',
     viewOverview: 'Fleet Hub',

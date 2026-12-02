@@ -16,7 +16,9 @@ import manifest from '../../theme.json'
 
 const realFetch: typeof fetch = window.fetch.bind(window)
 const THEME_SHORT = manifest.short
-const LIVE_PING_SPEC = { hours: 1, bucketSec: 300 }
+// The last hour in 30 blocks of 2 minutes: the latency strips on cards and the
+// node card draw one block per bucket.
+const LIVE_PING_SPEC = { hours: 1, bucketSec: 120 }
 
 class HttpError extends Error {
   status: number

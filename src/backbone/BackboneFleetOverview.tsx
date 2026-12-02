@@ -26,6 +26,7 @@ import { CYCLE_LABELS, expiryTimestamp, isPermanent, monthlyPrice, renewalPrice,
 import { addMoney, formatTotals, money, scaleMoney, type MoneyTotals } from '../money'
 import { formatBytes, trafficBase } from '../traffic-units'
 import { useDailyTraffic } from '../monitor/use-daily'
+import { NodeCard } from '../ui/NodeCard'
 import { averageLatency, percentage, resourcePercentage, serverHealth } from '../server-health'
 import { classifyServer, type ServerCategoryKey } from '../server-categories'
 import { ProviderLogo } from '../ProviderLogo'
@@ -687,68 +688,16 @@ export function BackboneFleetOverview({ data, privacyMode, initialTab = 'nodes' 
           </div>
 
           {layout === 'cards' ? (
-            <div className="bfo-cards-grid">
-              {filtered.map((item) => {
-                const { server, geo, health, latency, memPct, diskPct, quotaPct, remaining, expiryDays } = item
-                return (
-                  <article
-                    key={item.index}
-                    className={`bfo-node-card ${server.online ? '' : 'is-offline'}`}
-                    onClick={() => openServerDetail(item.index)}
-                  >
-                    <header className="bfo-nc-head">
-                      <div className="bfo-nc-title">
-                        <span className="bfo-flag">{countryFlag(geo.country)}</span>
-                        {!privacyMode && <ProviderLogo path={server.provider_logo} name={server.provider_name} url={server.provider_url} size={16} />}
-                        <strong title={labelFor(item)}>{labelFor(item)}</strong>
-                      </div>
-                      <span className={`bfo-health-badge bb-mono is-${health.tone}`}>
-                        {server.online ? `${health.score}` : 'OFF'}
-                      </span>
-                    </header>
-
-                    <div className="bfo-nc-meters bb-mono">
-                      <div className="bfo-meter">
-                        <span><Cpu size={10} /> CPU</span>
-                        <i><b style={{ width: `${Math.min(100, server.cpu_pct ?? 0)}%`, background: '#38bdf8' }} /></i>
-                        <em>{Math.round(server.cpu_pct ?? 0)}%</em>
-                      </div>
-                      <div className="bfo-meter">
-                        <span><MemoryStick size={10} /> RAM</span>
-                        <i><b style={{ width: `${Math.min(100, memPct)}%`, background: '#a78bfa' }} /></i>
-                        <em>{Math.round(memPct)}%</em>
-                      </div>
-                      <div className="bfo-meter">
-                        <span><HardDrive size={10} /> DSK</span>
-                        <i><b style={{ width: `${Math.min(100, diskPct)}%`, background: '#34d399' }} /></i>
-                        <em>{Math.round(diskPct)}%</em>
-                      </div>
-                    </div>
-
-                    <div className="bfo-nc-net bb-mono">
-                      <span><ArrowUp size={10} /> {formatSpeed(server.upload_speed ?? 0)}</span>
-                      <span><ArrowDown size={10} /> {formatSpeed(server.download_speed ?? 0)}</span>
-                      {latency !== undefined && <span className="is-ping">{latency} ms</span>}
-                      <MiniConnSparkline tcp={server.conn_history?.tcp} udp={server.conn_history?.udp} />
-                    </div>
-
-                    <footer className="bfo-nc-foot bb-mono">
-                      <span>
-                        {fmtBytes(item.trafficUsed, trafficBase(server))}
-                        {server.traffic_limit ? ` / ${fmtBytes(server.traffic_limit, trafficBase(server))} (${Math.round(quotaPct)}%)` : ''}
-                      </span>
-                      <span className="bfo-nc-billing">
-                        {isPermanent(server)
-                          ? t('permanent')
-                          : expiryDays !== null
-                            ? (expiryDays < 0 ? t('expired') : expiryDays === 0 ? t('todayDue') : `${expiryDays}${t('daysLeft')}`)
-                            : fmtUptime(server.uptime, lang === 'en')}
-                        {remaining && ` · ${formatMoney(remaining.value, remaining.currency, remaining.isCny)}`}
-                      </span>
-                    </footer>
-                  </article>
-                )
-              })}
+            <div className="mt-card-grid">
+              {filtered.map((item) => (
+                <NodeCard
+                  key={item.index}
+                  server={privacyMode ? { ...item.server, name: labelFor(item) } : item.server}
+                  index={item.index}
+                  lang={lang}
+                  onOpen={() => openServerDetail(item.index)}
+                />
+              ))}
             </div>
           ) : (
             <div className="bfo-table-scroll">

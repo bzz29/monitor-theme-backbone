@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { geoDistance, geoGraticule10, geoNaturalEarth1, geoOrthographic, geoPath, type GeoProjection } from 'd3-geo'
+import { geoDistance, geoGraticule10, geoInterpolate, geoNaturalEarth1, geoOrthographic, geoPath, type GeoProjection } from 'd3-geo'
+import { buildProbeLinks } from '../monitor/probe-links'
+import { pickLatencyRows } from '../ui/LatencyStrip'
+
+/** monitor 主题：线 = 节点到延迟探测目标的实测延迟，不画推测的海缆网络。 */
+const MONITOR_LINKS = true
+
+function hexToRgbTriplet(css: string): string {
+  const n = parseInt(css.slice(1), 16)
+  return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`
+}
 import type { FeatureCollection, Geometry } from 'geojson'
 import { feature } from 'topojson-client'
 import type { GeometryCollection, Topology } from 'topojson-specification'
@@ -928,7 +938,7 @@ export function BackboneMap({
         americas: '148, 163, 224',
       }
 
-      SAMPLED_AMBIENT_CABLES.forEach((cable, cIdx) => {
+      if (!MONITOR_LINKS) SAMPLED_AMBIENT_CABLES.forEach((cable, cIdx) => {
         const pts = projectSamples(projection, cable.samples, m, centerGeo)
         const rgb = ambientRegionColor[cable.region] || '72, 148, 212'
         const baseAlpha = allFlow ? 0.24 : cable.region === 'transpac' || cable.region === 'asia' ? 0.2 : 0.14
@@ -961,7 +971,42 @@ export function BackboneMap({
       const projectedFiberMap = new Map<string, ScreenPoint[]>()
       const elevatedFiberMap = new Map<string, ScreenPoint[]>()
 
-      sFibers.forEach(({ fiber, palette, samples }, fIdx) => {
+      if (MONITOR_LINKS) {
+        // monitor 主题：每条线 = 一台节点到一个延迟探测目标的实测延迟，按最新延迟上色（与 3D 地球一致）
+        ctx.save()
+        ctx.globalCompositeOperation = 'source-over'
+        const focusStations = new Set<string>()
+        if (hovSid) focusStations.add(hovSid)
+        const links = buildProbeLinks(g.stations, pickLatencyRows)
+        const hasFocusLink = links.some((l) => focusStations.has(l.stationId))
+        links.forEach((link, lIdx) => {
+          if (geoDistance(link.from, link.to) < 0.006) return
+          const interp = geoInterpolate(link.from, link.to)
+          const samples: [number, number][] = Array.from({ length: 48 }, (_, i) => interp(i / 47) as [number, number])
+          const lift = m === '3d' ? Math.min(0.1, 0.02 + geoDistance(link.from, link.to) * 0.05) : 0
+          const pts = projectSamples(projection, samples, m, centerGeo, lift, cx, cy)
+          const focus = focusStations.has(link.stationId)
+          if (!allFlow && !focus) return // 光束开关关掉时只画鼠标所指节点的线
+          const dim = hasFocusLink && !focus
+          const rgb = hexToRgbTriplet(link.css)
+          const alpha = focus ? 0.95 : dim ? 0.12 : link.online ? 0.62 : 0.5
+          if (!link.online) ctx.setLineDash([5, 5])
+          // Soft glow beneath, then the line itself
+          ctx.strokeStyle = `rgba(${rgb}, ${(alpha * 0.22).toFixed(3)})`
+          ctx.lineWidth = focus ? 6 : 4
+          strokeFannedStrand(ctx, pts, 0)
+          ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`
+          ctx.lineWidth = focus ? 2.2 : 1.4
+          strokeFannedStrand(ctx, pts, 0)
+          ctx.setLineDash([])
+          if (link.online && !dim) {
+            const speed = 0.00012 + 0.00018 * Math.max(0, 1 - link.ms / 300)
+            const head = (now * speed + lIdx * 0.173) % 1
+            drawOpticalComet(ctx, pts, head, 0.16, rgb, focus ? 2.6 : 2.0, focus ? 1 : 0.85)
+          }
+        })
+        ctx.restore()
+      } else sFibers.forEach(({ fiber, palette, samples }, fIdx) => {
         const pts = projectSamples(projection, samples, m, centerGeo)
         projectedFiberMap.set(fiber.id, pts)
 
@@ -1496,6 +1541,8 @@ export function BackboneMap({
       }
     }
     if (bestStation) return { station: bestStation }
+    // monitor 主题不画节点间的推断线路，也就没有可悬停的线路
+    if (MONITOR_LINKS) return {}
 
     let bestFiber: BackboneFiber | undefined
     let bestFiberDist = 9 * 9
