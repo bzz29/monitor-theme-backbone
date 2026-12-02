@@ -1,5 +1,4 @@
-// A node's entry in the side panel next to the globe: its cable cross-section
-// and name, then each carrier's latency (电信 / 联通 / 移动) as a number over a
+// A node's entry in the side panel next to the globe: status and name, then each carrier's latency (电信 / 联通 / 移动) as a number over a
 // one-hour sparkline, then CPU, memory and throughput.
 import { ExternalLink } from 'lucide-react'
 import type { BackboneStation } from '../backbone/backbone-model'
@@ -7,7 +6,6 @@ import { formatSpeedCompact } from '../backbone/backbone-model'
 import { latencyCss } from '../monitor/latency-palette'
 import { pickLatencyRows } from './LatencyStrip'
 import { Sparkline } from './Sparkline'
-import { FiberGlyph } from './FiberGlyph'
 import { flagOf, levelOf, pct, secondsSince, shortDuration } from './format'
 
 /** 电信 / 联通 / 移动 for the three carriers, else the probe's own name. */
@@ -50,7 +48,7 @@ export function FleetRow({
   return (
     <div className={`mt-fleet-row ${down ? 'is-down' : ''} ${focused ? 'is-focus' : ''}`}>
       <div className="mt-fleet-top">
-        <FiberGlyph series={server?.ping} online={!down} size={30} className="mt-fleet-fiber" />
+        <i className={`mt-fleet-dot ${down ? 'is-down' : ''}`} />
         <span className="mt-flag">{flagOf(server?.region_country || station.country)}</span>
         <strong title={fullName}>{name}</strong>
         {server?.group && <span className="mt-fleet-group">{server.group}</span>}

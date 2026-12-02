@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FiberGlyph } from '../ui/FiberGlyph'
 import { SERIES, probeSeriesColor } from '../monitor/series-palette'
 import {
   Activity,
@@ -1245,8 +1244,6 @@ export default function BackboneServerDetail({
         {/* Top Hero Header */}
         <header className="bsd-header">
           <div className="bsd-head-left">
-            {/* monitor 主题：光缆截面（与卡片、节点栏一致） */}
-            <FiberGlyph series={server.ping} online={!!server.online} size={64} className="bsd-fiber" />
             <span className="bsd-flag">{flagOf(server.region_country || geo.country)}</span>
             <ProviderLogo path={server.provider_logo} name={server.provider_name} url={server.provider_url} size={28} />
             <div className="bsd-head-titles">

@@ -1758,15 +1758,15 @@ article.mt-card:focus-visible {
 }
 
 /* ==========================================================================
-   标志性设计：克莱因蓝 + 光缆截面
+   标志性设计：克莱因蓝 + 三根光纤
 
    - 唯一的品牌色是克莱因蓝（International Klein Blue），而且大面积地用：顶栏整条是蓝的，
      总览开头是一整块蓝色海报带。其余一律黑白灰，只有四个延迟状态色作小面积标记。
-   - 光缆截面（src/ui/FiberGlyph.tsx）是本主题自己的图形：每台节点画成一根光缆的横截面，
-     三圈纤芯 = 电信 / 联通 / 移动三个探测，颜色是延迟等级，长度是最近一小时的应答比例，
-     中心 = 节点本身。卡片、节点栏、地图信息卡、详情页、总览的「光缆束」都用它。
+   - 三根光纤（src/ui/StrandMark.tsx）：总览蓝色带里，每台节点一行，名字后面画三根横向的
+     光纤，从上到下 = 电信 / 联通 / 移动，颜色是延迟等级，末端的红色是最近一小时的丢包率。
+     顶栏站名前的标志是三根白色光纤收成一束。只用线条，不用圆形，避免「盯着人看」的观感。
    - 排版：海报式的超大数字、粗分隔线、紧凑的网格。
-   - 动效：纤芯出现时沿圈画出；数字缓动；顶栏下沿每隔几秒有一束光跑过。
+   - 动效：数字缓动；光纤里有一小段光依次流过；顶栏下沿每隔几秒有一束光跑过。
    ========================================================================== */
 .bb-root,
 .bsd-backdrop {
@@ -1788,51 +1788,40 @@ article.mt-card:focus-visible {
   --mt-rule: #0b0b0b;
 }
 
-/* ---------- 光缆截面：三根纤芯呈三角排列 ---------- */
-.mt-fiber {
+/* ---------- 三根光纤：电信 / 联通 / 移动 ---------- */
+.mt-strand {
   flex: none;
   display: block;
   overflow: visible;
 }
-.mt-fiber-jacket {
-  fill: var(--mt-surface-2);
-  stroke: var(--mt-border-strong);
-  stroke-width: 1.2;
-}
-.mt-fiber-buffer {
-  fill: var(--mt-surface);
-  stroke: var(--mt-border-strong);
-  stroke-width: 1;
-}
-.mt-fiber-loss {
-  fill: none;
-  stroke: var(--mt-critical);
-  stroke-width: 2.2;
+.mt-strand-line {
+  stroke-width: 3;
   stroke-linecap: round;
 }
-.mt-fiber-core { stroke: none; }
-.mt-fiber-core.is-empty {
-  fill: none;
+.mt-strand-line.is-empty {
   stroke: var(--mt-none);
-  stroke-width: 1.2;
-  stroke-dasharray: 2 2.4;
-}
-/* 出现时三根纤芯依次轻轻放大 */
-.mt-fiber-unit {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mt-fiber-in 0.42s var(--mt-ease) both;
-}
-@keyframes mt-fiber-in {
-  from { transform: scale(0.6); opacity: 0; }
-}
-.mt-fiber-node { fill: var(--mt-muted); }
-.mt-fiber.is-off .mt-fiber-node {
-  fill: none;
-  stroke: var(--mt-critical);
   stroke-width: 1.6;
+  stroke-dasharray: 2 3.4;
 }
-.mt-fiber.is-off .mt-fiber-jacket { stroke-dasharray: 3 3; }
+.mt-strand-loss {
+  stroke: var(--mt-critical);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+/* 一小段光沿光纤流过，三根依次错开；走完后停一会儿 */
+.mt-strand-light {
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 10 200;
+  stroke-dashoffset: 12;
+  opacity: 0.75;
+  animation: mt-strand-run 3.2s cubic-bezier(0.5, 0, 0.3, 1) infinite;
+}
+@keyframes mt-strand-run {
+  0% { stroke-dashoffset: 12; }
+  55%, 100% { stroke-dashoffset: -102; }
+}
 
 /* ---------- 顶栏：整条克莱因蓝 ---------- */
 .bb-root.bb-root .bb-ops-bar {
@@ -1842,12 +1831,13 @@ article.mt-card:focus-visible {
   color: var(--mt-brand-ink);
 }
 .bb-root.bb-root .bb-ops-title { color: #fff; font-weight: 800; letter-spacing: -0.01em; }
+/* 站名前的标志：三根白色光纤从左边散开、向右收成一束（不是三条平行线，免得和菜单图标混淆） */
 .bb-root.bb-root .bb-ops-beacon {
-  width: 16px;
+  width: 20px;
   height: 16px;
-  border-radius: 50%;
-  background: transparent;
-  box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 4.5px var(--mt-brand), inset 0 0 0 8px rgba(255, 255, 255, 0.9);
+  border-radius: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 16'%3E%3Cg fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M1.5 2.5C8 2.5 10 5 18.5 5'/%3E%3Cpath d='M1.5 8H18.5'/%3E%3Cpath d='M1.5 13.5C8 13.5 10 11 18.5 11'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  box-shadow: none;
 }
 .bb-root.bb-root .bb-ops-beacon::after { display: none; }
 .bb-root.bb-root .bb-seg {
@@ -1998,43 +1988,44 @@ article.mt-card:focus-visible {
   font-size: 12px;
   opacity: 0.75;
 }
-/* 光缆束：每台节点一个截面 */
+/* 光纤束：每台节点一行，名字 + 三根光纤 */
 .mt-bundle {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 8px;
-  padding: 14px;
-  border-radius: 16px;
-  background: rgba(0, 0, 0, 0.2);
-}
-.mt-bundle-item {
   display: grid;
-  justify-items: center;
-  gap: 4px;
-  width: 62px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
   padding: 0;
+  list-style: none;
+}
+.mt-bundle li { min-width: 0; }
+.mt-bundle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px 7px 12px;
   border: 0;
-  background: transparent;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
   color: #fff;
   font: inherit;
+  text-align: left;
   cursor: pointer;
-  transition: transform var(--mt-fast) ease;
+  transition: background var(--mt-fast) ease;
 }
-.mt-bundle-item:hover { transform: translateY(-2px); }
-.mt-bundle-item span {
-  max-width: 100%;
+.mt-bundle-row:hover { background: rgba(0, 0, 0, 0.36); }
+.mt-bundle-row:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.mt-bundle-row span {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 11px;
-  opacity: 0.85;
+  font-size: 12px;
+  font-weight: 600;
 }
-.mt-bundle-item.is-off span { opacity: 0.5; }
-.mt-band .mt-fiber-jacket { fill: rgba(0, 0, 0, 0.22); stroke: rgba(255, 255, 255, 0.3); }
-.mt-band .mt-fiber-buffer { fill: rgba(0, 0, 0, 0.18); stroke: rgba(255, 255, 255, 0.28); }
-.mt-band .mt-fiber-node { fill: rgba(255, 255, 255, 0.7); }
-.mt-band .mt-fiber.is-off .mt-fiber-node { fill: none; stroke: #fff; }
-.mt-band .mt-fiber-core.is-empty { stroke: rgba(255, 255, 255, 0.55); }
+.mt-bundle-row.is-off span { opacity: 0.5; font-weight: 500; }
+.mt-band .mt-strand-line.is-empty { stroke: rgba(255, 255, 255, 0.45); }
 .mt-band-key {
   margin: 0;
   font-size: 11px;
@@ -2113,6 +2104,7 @@ article.mt-card:focus-visible {
 
 @media (max-width: 1180px) {
   .mt-band { grid-template-columns: 1fr; gap: 22px; }
+  .mt-bundle { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
   .mt-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mt-strip-cell:nth-child(3) { border-left: 0; }
 }
@@ -2127,7 +2119,7 @@ article.mt-card:focus-visible {
   .mt-strip-classes { grid-column: 1 / -1; border-left: 0 !important; }
 }
 
-/* ---------- 卡片头：名字在左，光缆截面在右 ---------- */
+/* ---------- 卡片头：名字、城市、状态 ---------- */
 .mt-card { border-top: 4px solid var(--mt-rule); border-radius: 4px 4px var(--mt-r-lg) var(--mt-r-lg); }
 .mt-card-head {
   position: relative;
@@ -2165,7 +2157,4 @@ article.mt-card:focus-visible {
 .mt-popover .mt-card-head { padding-right: 22px; }
 .mt-popover.mt-card { border-top: 4px solid var(--mt-brand); }
 
-/* 节点栏、详情页里的截面 */
-.mt-fleet-top .mt-fleet-fiber { margin: -4px 2px -4px -2px; }
-.bsd-backdrop .bsd-fiber { margin-right: 4px; }
 .bsd-backdrop .bsd-header { border-top: 4px solid var(--mt-brand); border-radius: 16px 16px 0 0; }

@@ -1,13 +1,13 @@
 // The top of the cluster overview, set like a poster:
 //   1. a Klein-blue band: live throughput in very large figures over its curve,
-//      the online count, and the whole fleet as a bundle of cable cross-sections
-//      (one FiberGlyph per node; click one to open that node),
+//      the online count, and the whole fleet as a list of fibre strands
+//      (one StrandMark per node; click a row to open that node),
 //   2. a ruled strip: traffic this cycle, monthly cost, renewals due, and the
 //      latency classes.
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { LATENCY_TIERS, UNKNOWN_CSS, latencyTier } from '../monitor/latency-palette'
 import type { ProbePingSeries } from '../types'
-import { FiberGlyph } from './FiberGlyph'
+import { StrandMark } from './StrandMark'
 
 type Sample = { t: number; down: number; up: number }
 
@@ -217,24 +217,25 @@ export function FleetHero({
               {online.sub && <span>{online.sub}</span>}
             </div>
           )}
-          <div className="mt-bundle" aria-label={en ? 'Every node as a cable cross-section' : '每台节点的光缆截面'}>
+          <ul className="mt-bundle" aria-label={en ? 'Every node as three fibre strands' : '每台节点的三根光纤'}>
             {nodes.map((n) => (
-              <button
-                type="button"
-                key={n.index}
-                className={`mt-bundle-item ${n.online ? '' : 'is-off'}`}
-                onClick={onOpen ? () => onOpen(n.index) : undefined}
-                title={n.name}
-              >
-                <FiberGlyph series={n.ping} online={n.online} size={46} />
-                <span>{n.name}</span>
-              </button>
+              <li key={n.index}>
+                <button
+                  type="button"
+                  className={`mt-bundle-row ${n.online ? '' : 'is-off'}`}
+                  onClick={onOpen ? () => onOpen(n.index) : undefined}
+                  title={n.name}
+                >
+                  <span>{n.name}</span>
+                  <StrandMark series={n.ping} online={n.online} width={64} />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
           <p className="mt-band-key">
             {en
-              ? 'Three cores per node, one per carrier probe: colour = latency class, red arc = packet loss in the last hour'
-              : '每台节点三根纤芯，上为电信、右下联通、左下移动：颜色为延迟等级，红色弧线为最近一小时的丢包率'}
+              ? 'Three strands per node: 电信 / 联通 / 移动 top to bottom; colour = latency class, red tail = packet loss in the last hour'
+              : '每台节点三根光纤，从上到下为电信、联通、移动：颜色为延迟等级，末端红色为最近一小时的丢包率'}
           </p>
         </div>
       </section>

@@ -2,9 +2,7 @@
 // usage bars, throughput and totals, latency to the probe targets, and what it
 // costs. Shared by the overview grid and the card that opens when a node is
 // clicked on the globe, map or radar.
-//
-// The theme's signature mark heads every card: the node drawn as the
-// cross-section of a fibre cable (see FiberGlyph).
+
 import type { KeyboardEvent, ReactNode } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, X } from 'lucide-react'
 import type { ProbeServer } from '../types'
@@ -17,7 +15,6 @@ import { resolveServerGeo } from '../backbone/backbone-model'
 import { flagOf, pct, secondsSince, shortDuration } from './format'
 import { Meter } from './Meter'
 import { LatencyStrip } from './LatencyStrip'
-import { FiberGlyph } from './FiberGlyph'
 
 type Lang = 'zh' | 'en'
 
@@ -57,12 +54,6 @@ export function NodeCardHeader({ server, index, en = false, actions }: { server:
           {expiry && <span className={`mt-expiry ${expiry.tone}`}>{expiry.text}</span>}
         </div>
       </div>
-      <FiberGlyph
-        series={server.ping}
-        online={!!server.online}
-        size={60}
-        title={en ? 'Cable cross-section: one core per carrier probe (top, lower right, lower left); colour = latency class, red arc = packet loss' : '光缆截面：上为电信、右下联通、左下移动；颜色为延迟等级，红色弧线为最近一小时的丢包率'}
-      />
       {actions && <div className="mt-card-actions">{actions}</div>}
     </header>
   )
