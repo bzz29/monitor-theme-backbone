@@ -420,7 +420,7 @@ export class GlobeTileManager {
   private lastScanZ = -1
   private northCap: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }
   private southCap: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial }
-  private readonly maxCache = 140
+  private readonly maxCache = 360
   private readonly maxConcurrent = 16
 
   constructor(opts: {
@@ -623,9 +623,17 @@ export class GlobeTileManager {
     }
   }
 
-  update(camera: THREE.PerspectiveCamera, cameraZoom: number, now: number) {
+  /**
+   * @param viewportPx canvas area in CSS pixels. The tile budget grows with it: a fixed 36 tiles
+   * left the corners of large screens on the blurry whole-earth layer when zoomed in.
+   */
+  update(camera: THREE.PerspectiveCamera, cameraZoom: number, now: number, viewportPx = 1280 * 760) {
     if (this.disposed) return
 
+    const scale = Math.max(1, viewportPx / (1280 * 760))
+    const detailBudget = Math.min(140, Math.ceil(44 * scale))
+    const parentBudget = Math.min(64, Math.ceil(20 * scale))
+    const grandBudget = Math.min(32, Math.ceil(10 * scale))
     const detailZ = desiredDetailTileZoom(cameraZoom)
     const moved = camera.position.distanceToSquared(this.lastScanPos) > 0.08
     if (now - this.lastScanAt > 100 && (moved || detailZ !== this.lastScanZ || this.loading.size < 6)) {
@@ -643,9 +651,13 @@ export class GlobeTileManager {
       }
 
       if (detailZ > 2) {
-        if (detailZ >= 5) {
-          const parentTiles = computeVisibleTiles(camera, detailZ - 1, this.baseRadius, 22)
-          for (const t of parentTiles) {
+        // Coarser layers underneath cover the whole view first, so a detail tile that is still
+        // loading (or past the budget) falls back to one or two levels coarser, never to z=2.
+        const fallbacks: Array<[number, number]> = []
+        if (detailZ >= 5) fallbacks.push([detailZ - 2, grandBudget])
+        if (detailZ >= 4) fallbacks.push([detailZ - 1, parentBudget])
+        for (const [z, budget] of fallbacks) {
+          for (const t of computeVisibleTiles(camera, z, this.baseRadius, budget)) {
             const k = this.tileKey(this.style, t.z, t.x, t.y)
             nextDesired.add(k)
             const entry = this.tiles.get(k)
@@ -654,7 +666,7 @@ export class GlobeTileManager {
           }
         }
 
-        const visible = computeVisibleTiles(camera, detailZ, this.baseRadius, 36)
+        const visible = computeVisibleTiles(camera, detailZ, this.baseRadius, detailBudget)
         for (const t of visible) {
           const k = this.tileKey(this.style, t.z, t.x, t.y)
           nextDesired.add(k)

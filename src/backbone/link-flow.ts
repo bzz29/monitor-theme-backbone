@@ -196,8 +196,7 @@ export function buildFlowSystem(specs: FlowRouteSpec[], pixelRatio: number): Flo
         vAlpha = aAlpha;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mv;
-        // Drawn 1.9x larger than the dot itself to leave room for its glow
-        gl_PointSize = 1.9 * aSize * uPixelRatio * (1.0 + 0.22 * log2(max(1.0, uZoom)));
+        gl_PointSize = aSize * uPixelRatio * (1.0 + 0.22 * log2(max(1.0, uZoom)));
       }
     `,
     fragmentShader: `
@@ -205,13 +204,9 @@ export function buildFlowSystem(specs: FlowRouteSpec[], pixelRatio: number): Flo
       varying float vAlpha;
       void main() {
         float d = length(gl_PointCoord - 0.5);
-        // A crisp core with a soft halo around it, so packets read as light
-        float core = 1.0 - smoothstep(0.17, 0.26, d);
-        float halo = exp(-d * d * 26.0) * 0.5;
-        float a = vAlpha * max(core, halo);
+        float a = vAlpha * (1.0 - smoothstep(0.32, 0.5, d));
         if (a < 0.01) discard;
-        vec3 col = mix(vColor, vec3(1.0), core * 0.18);
-        gl_FragColor = vec4(col, a);
+        gl_FragColor = vec4(vColor, a);
       }
     `,
     transparent: true,

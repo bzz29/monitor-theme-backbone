@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { geoDistance, geoGraticule10, geoInterpolate, geoNaturalEarth1, geoOrthographic, geoPath, type GeoProjection } from 'd3-geo'
 import { buildProbeLinks } from '../monitor/probe-links'
+import { routeLatencyCss } from '../monitor/route-color'
 import { pickLatencyRows } from '../ui/LatencyStrip'
 
-/** monitor 主题：线 = 节点到延迟探测目标的实测延迟，不画推测的海缆网络。 */
-const MONITOR_LINKS = true
+/** false：沿用原版的线路画法，只把颜色换成所连节点的实测延迟（与 3D 地球一致，见 fiberPalette）。 */
+const MONITOR_LINKS = false
 
 function hexToRgbTriplet(css: string): string {
   const n = parseInt(css.slice(1), 16)
@@ -140,15 +141,13 @@ const SAMPLED_AMBIENT_CABLES = GLOBAL_SUBSEA_ATLAS.map((cable) => ({
   samples: sampleSmoothCable(cable.waypoints, 12),
 }))
 
-/** Multi-spectrum optical corridor palette based on real line technology & node identity. */
+/**
+ * monitor 主题：原版按线路名猜的配色（CN2 青、9929 紫…）换成这条线所连节点的实测延迟，
+ * 与图例、节点栏、3D 地球同一色阶。
+ */
 function fiberPalette(fiber: BackboneFiber, from?: BackboneStation, to?: BackboneStation): { rgb: string; hex: string } {
-  const text = `${fiber.label} ${fiber.chainNames.join(' ')} ${from?.name || ''} ${to?.name || ''} ${from?.returnRouteSummary || ''} ${to?.returnRouteSummary || ''}`
-  if (/IEPL|IPLC|专线|HK–TW/i.test(text)) return { rgb: '52, 211, 153', hex: '#6ee7b7' } // Emerald Express
-  if (/9929|10099|CUII/i.test(text)) return { rgb: '167, 139, 250', hex: '#c4b5fd' } // Royal Violet 9929
-  if (/CMIN2/i.test(text)) return { rgb: '251, 191, 36', hex: '#fde68a' } // Warm Amber CMIN2
-  if (/CN2\s*GIA|CTGGIA|CN2/i.test(text)) return { rgb: '56, 189, 248', hex: '#bae6fd' } // Electric Cyan CN2 GIA
-  if (fiber.kind === 'terrestrial') return { rgb: '129, 140, 248', hex: '#c7d2fe' } // Indigo Terrestrial
-  return { rgb: '56, 189, 248', hex: '#7dd3fc' } // Deep Ocean Cyan
+  const css = routeLatencyCss([from, to], fiber.measured ? fiber.latencyMs : undefined)
+  return { rgb: hexToRgbTriplet(css), hex: css }
 }
 
 function projectSamples(

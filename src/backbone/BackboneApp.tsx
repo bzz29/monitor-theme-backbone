@@ -232,8 +232,9 @@ export default function BackboneApp({
     return window.innerWidth >= 1120
   })
 
-  const [fromId, setFromId] = useState<string | null>(() => graph.presets[0]?.fromId ?? graph.stations[0]?.id ?? null)
-  const [toId, setToId] = useState<string | null>(() => graph.presets[0]?.toId ?? graph.stations[graph.stations.length - 1]?.id ?? null)
+  // monitor 主题没有选路功能（ROUTE_UI），默认不选起终点，地球上就没有被单独高亮的线路
+  const [fromId, setFromId] = useState<string | null>(() => (ROUTE_UI ? graph.presets[0]?.fromId ?? graph.stations[0]?.id ?? null : null))
+  const [toId, setToId] = useState<string | null>(() => (ROUTE_UI ? graph.presets[0]?.toId ?? graph.stations[graph.stations.length - 1]?.id ?? null : null))
   const [cutIds, setCutIds] = useState<Set<string>>(() => new Set())
   const [hoveredFiberId, setHoveredFiberId] = useState<string | null>(null)
   const [hoveredStationId, setHoveredStationId] = useState<string | null>(null)
@@ -1203,7 +1204,7 @@ export default function BackboneApp({
               <button
                 type="button"
                 onClick={() => {
-                  if (graph.presets[0]) {
+                  if (ROUTE_UI && graph.presets[0]) {
                     setFromId(graph.presets[0].fromId)
                     setToId(graph.presets[0].toId)
                   }

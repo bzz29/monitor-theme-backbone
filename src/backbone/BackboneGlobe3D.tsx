@@ -52,12 +52,18 @@ import { buildRouteNetwork, composeRoutePath, sampleNetworkEdge, type LonLat } f
 import { buildFlowSystem, updateFlowSystem, type FlowRouteSpec, type FlowSystem } from './link-flow'
 import { buildProbeLinks, probeTargets, type ProbeTarget } from '../monitor/probe-links'
 import { buildGlowLine } from '../monitor/glow-line'
+import { routeLatencyHex } from '../monitor/route-color'
 import { latencyCss } from '../monitor/latency-palette'
 import { pickLatencyRows } from '../ui/LatencyStrip'
 import { greatCircleKm } from './backbone-model'
 
-/** monitor 主题：线 = 节点到延迟探测目标的实测延迟（见 rebuildDynamicGeometry），不画推测的海缆网络。 */
-const MONITOR_LINKS = true
+/**
+ * 线条画法。false：沿用原版的线路粒子流（贴地沿地理走向流动），只把颜色换成所连节点的实测延迟
+ * （src/monitor/route-color.ts）。true：v0.2–0.3 试过的「探测点 → 节点」抬高光束，放大后会穿过镜头附近，已停用。
+ */
+const MONITOR_LINKS = false
+/** 线路中段的海缆名 / 线路类型标签是推测的，monitor 主题不显示 */
+const SHOW_ROUTE_APEX = false
 import {
   buildMemberGlobeOverlay,
   compactMemberClientIps,
@@ -1490,11 +1496,12 @@ export function BackboneGlobe3D({
         }
         const carrierHexes = prof.carriers.slice(0, 3).map((cc) => parseInt(cc.color.replace('#', ''), 16))
         const triLanes = v.isActive && carrierHexes.length >= 2
-        const colors = triLanes
-          ? carrierHexes
-          : v.isActive || v.isHov
-            ? [prof.kind === 'iepl' ? 0x34d399 : (prof.strandHexes[0] ?? 0x38bdf8)]
-            : [0xdbe7f2]
+        // monitor 主题：原版的线路与粒子不变，颜色改为这条线所连节点的实测延迟（与图例一致）
+        const latencyHexForRoute = routeLatencyHex(
+          [...v.corridor.allStationIds].map((id) => g.stationMap.get(id)),
+          v.corridor.fiber.measured ? v.corridor.fiber.latencyMs : undefined,
+        )
+        const colors = triLanes ? carrierHexes : [latencyHexForRoute]
         // Speed encodes route efficiency: effective signal velocity as a share of c (detours crawl, direct routes glide)
         const { percentC } = opticalVelocity(v.corridor.fiber.distanceKm, v.corridor.fiber.latencyMs)
         const efficiency = Math.min(1.25, Math.max(0.45, (percentC || 60) / 60))
@@ -2351,7 +2358,7 @@ export function BackboneGlobe3D({
       }
 
       // Stream & fade multi-LOD real map tiles matching the current camera view & zoom level
-      tileMgr.update(camera, c.zoom, now)
+      tileMgr.update(camera, c.zoom, now, (container.clientWidth || 1280) * (container.clientHeight || 760))
       atmoMat.uniforms.uFade.value = THREE.MathUtils.clamp((dist - 116) / 24, 0, 1)
 
       // Advance GLSL flowing light-beam shader time + zoom-consistent GIS cable widths + CLS dots at 60fps
@@ -2681,7 +2688,7 @@ export function BackboneGlobe3D({
           .filter((fc) => [...fc.allFiberIds].some((id) => r.activeFiberIds.has(id)))
           .sort((a, b) => b.fiber.distanceKm - a.fiber.distanceKm)
         // monitor 主题：不显示推测的海缆名 / 线路类型标签
-        const focusCurve = MONITOR_LINKS
+        const focusCurve = !SHOW_ROUTE_APEX
           ? null
           : (hovFid ? curves.find((fc) => fc.allFiberIds.has(hovFid)) : null) ||
             activeSorted[0] ||
